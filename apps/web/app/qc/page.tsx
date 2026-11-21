@@ -66,14 +66,14 @@ function QCInspectionPageContent() {
     },
   });
 
-  // Nạp độc lập danh sách đơn hàng QC với per_page: 'all', date_filter: 'all' để không sót các đơn chờ QC tồn đọng và lịch sử kiểm định
+  // Nạp độc lập danh sách lịch sử đơn hàng đã qua kiểm định QC (ready_for_return, waiting_pickup, rework_needed, completed) trong 30 ngày gần nhất
   const { data: apiQcOrdersData, isLoading: isHistoryQcLoading, refetch: refetchHistoryQc } = useQuery({
     queryKey: ['qc-orders', branchId],
     queryFn: async () => {
       const params: Record<string, any> = {
-        per_page: 'all',
-        all: true,
-        date_filter: 'all',
+        statuses: 'ready_for_return,waiting_pickup,rework_needed,completed',
+        per_page: 250,
+        date_filter: '30_days',
       };
       if (branchId && branchId !== 'all') {
         params.branch_id = branchId;

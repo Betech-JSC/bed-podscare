@@ -166,6 +166,7 @@ export const ChunkLoadErrorHandler: React.FC = () => {
 };
 
 const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const pathname = usePathname();
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -392,6 +393,7 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
   // Nạp danh sách chi nhánh từ API và đồng bộ localStorage
   const fetchBranches = useCallback(async () => {
     if (!isAuthenticated || !token) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin' || pathname?.startsWith('/platform')) return;
     try {
       const res = await branchService.getBranches();
       const raw = res?.data;
@@ -431,11 +433,12 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch (e) {
       console.warn('Could not fetch branches from API:', e);
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, role, userProfile?.role, pathname]);
 
   // Nạp danh mục thiết bị từ API song song (Promise.allSettled) và đồng bộ localStorage
   const fetchDeviceProfiles = useCallback(async () => {
     if (!isAuthenticated || !token) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin' || pathname?.startsWith('/platform')) return;
     try {
       const [devicesOutcome, tplOutcome, catOutcome] = await Promise.allSettled([
         deviceService.getDevices(),
@@ -521,7 +524,7 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch (e) {
       console.warn('Could not fetch device profiles from API:', e);
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, role, userProfile?.role, pathname]);
 
   // Sync auth, role, branch and cached data from localStorage on mount
   useEffect(() => {
@@ -685,21 +688,17 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const fetchOrders = useCallback(async (targetBranchId?: string | number, dateFilter: OrderDateFilter = 'today') => {
     if (!isAuthenticated || !token) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin' || pathname?.startsWith('/platform')) return;
     try {
       const activeBranchId = targetBranchId !== undefined ? targetBranchId : branchId;
       const isAdminUser =
         userProfile?.role === 'admin' ||
-        userProfile?.role === 'super_admin' ||
         role === 'admin';
-      const effectiveDateFilter: OrderDateFilter = isAdminUser ? 'all' : dateFilter;
+      const effectiveDateFilter: OrderDateFilter = isAdminUser ? '30_days' : dateFilter;
       const params: Record<string, any> = {
-        per_page: 500,
+        per_page: isAdminUser ? 150 : 200,
         date_filter: effectiveDateFilter,
       };
-      if (isAdminUser) {
-        params.per_page = 500;
-        params.date_filter = 'all';
-      }
       if (activeBranchId && activeBranchId !== 'all') {
         params.branch_id = activeBranchId;
       }
@@ -813,13 +812,21 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
       console.warn('Could not fetch orders from API:', e);
       setOrders([]);
     }
-  }, [branchId, isAuthenticated, token, userProfile?.role, role, queryClient]);
+  }, [branchId, isAuthenticated, token, userProfile?.role, role, queryClient, pathname]);
 
   useEffect(() => {
     if (isAuthenticated && token) {
-      fetchOrders(branchId);
+      // Các trang /repairs, /tech, /qc đã có useQuery nạp danh sách đơn riêng, không gọi trùng fetchOrders() lúc mount
+      const hasOwnOrderQuery =
+        pathname?.startsWith('/repairs') ||
+        pathname?.startsWith('/tech') ||
+        pathname?.startsWith('/qc') ||
+        pathname?.startsWith('/platform');
+      if (!hasOwnOrderQuery) {
+        fetchOrders(branchId);
+      }
     }
-  }, [branchId, fetchOrders, isAuthenticated, token]);
+  }, [branchId, fetchOrders, isAuthenticated, token, pathname]);
 
   // Helper tập trung để invalidate React Query cache và làm mới danh sách đơn hàng
   const invalidateOrders = useCallback(async () => {
@@ -834,8 +841,15 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // ignore
     }
-    await fetchOrders(branchId, role === 'admin' ? 'all' : 'today');
-  }, [queryClient, fetchOrders, branchId, role]);
+    const hasOwnOrderQuery =
+      pathname?.startsWith('/repairs') ||
+      pathname?.startsWith('/tech') ||
+      pathname?.startsWith('/qc') ||
+      pathname?.startsWith('/platform');
+    if (!hasOwnOrderQuery) {
+      await fetchOrders(branchId, role === 'admin' ? '30_days' : 'today');
+    }
+  }, [queryClient, fetchOrders, branchId, role, pathname]);
 
   const setBranch = (newBranchName: string, newBranchId?: string | number) => {
     // Non-Admin không được phép thay đổi chi nhánh (Strict Branch Isolation)

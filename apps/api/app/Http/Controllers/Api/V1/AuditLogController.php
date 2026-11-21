@@ -61,7 +61,11 @@ class AuditLogController extends Controller
             abort(403, 'Chỉ quản trị viên mới có quyền truy cập nhật ký hệ thống.');
         }
 
-        $query = AuditLog::with(['user:id,name,email,role,avatar_url', 'tenant:id,code,name', 'auditable'])->latest('id');
+        $relations = ['user:id,name,email,role,avatar_url', 'tenant:id,code,name'];
+        if ($request->boolean('with_auditable')) {
+            $relations[] = 'auditable';
+        }
+        $query = AuditLog::with($relations)->latest('id');
 
         // Cho phép Super Admin lọc trực tiếp theo tenant_id của gian hàng
         if ($user->role === 'super_admin' && $request->filled('tenant_id')) {
@@ -81,7 +85,23 @@ class AuditLogController extends Controller
                 ]);
             } elseif ($actionGroup === 'orders') {
                 $query->where(function ($q) {
-                    $q->where('auditable_type', 'like', '%RepairOrder%')
+                    $q->whereIn('auditable_type', [
+                        'RepairOrder',
+                        'App\\Models\\RepairOrder',
+                        'RepairQuote',
+                        'App\\Models\\RepairQuote',
+                        'Quote',
+                        'QcInspection',
+                        'App\\Models\\QcInspection',
+                        'Qc',
+                        'Warranty',
+                        'App\\Models\\Warranty',
+                        'WarrantyClaim',
+                        'App\\Models\\WarrantyClaim',
+                        'Shipment',
+                        'App\\Models\\Shipment',
+                    ])
+                      ->orWhere('auditable_type', 'like', '%RepairOrder%')
                       ->orWhere('auditable_type', 'like', '%Quote%')
                       ->orWhere('auditable_type', 'like', '%Qc%')
                       ->orWhere('auditable_type', 'like', '%Warranty%')
@@ -93,7 +113,23 @@ class AuditLogController extends Controller
                 });
             } elseif ($actionGroup === 'finance_inventory') {
                 $query->where(function ($q) {
-                    $q->where('auditable_type', 'like', '%Payment%')
+                    $q->whereIn('auditable_type', [
+                        'Payment',
+                        'App\\Models\\Payment',
+                        'InventoryTransaction',
+                        'App\\Models\\InventoryTransaction',
+                        'Part',
+                        'App\\Models\\Part',
+                        'CashTransaction',
+                        'App\\Models\\CashTransaction',
+                        'WorkShift',
+                        'App\\Models\\WorkShift',
+                        'Supplier',
+                        'App\\Models\\Supplier',
+                        'GoodsReceipt',
+                        'App\\Models\\GoodsReceipt',
+                    ])
+                      ->orWhere('auditable_type', 'like', '%Payment%')
                       ->orWhere('auditable_type', 'like', '%Refund%')
                       ->orWhere('auditable_type', 'like', '%Inventory%')
                       ->orWhere('auditable_type', 'like', '%Part%')

@@ -95,7 +95,24 @@ function RepairsPageContent() {
   const resolvedInitialStatus =
     initialStatusParam || (initialFilterParam === 'overdue' ? 'overdue' : initialFilterParam);
 
-  const [dateFilter, setDateFilter] = useState<OrderDateFilter>('all');
+  const initialDfParam = searchParams.get('date_filter') as OrderDateFilter | null;
+  const resolveDefaultDateFilter = React.useCallback((): OrderDateFilter => {
+    const validDateFilters: OrderDateFilter[] = ['all', 'today', 'yesterday', '3_days', '7_days', '30_days'];
+    if (initialDfParam && validDateFilters.includes(initialDfParam)) {
+      return initialDfParam;
+    }
+    if (resolvedInitialStatus || initialSearchParam || initialOrderIdParam) {
+      return 'all';
+    }
+    const effectiveRole = currentUser?.role || role;
+    if (effectiveRole === 'admin' || effectiveRole === 'super_admin') {
+      return '30_days';
+    }
+    return '7_days';
+  }, [initialDfParam, resolvedInitialStatus, initialSearchParam, initialOrderIdParam, currentUser?.role, role]);
+
+  const [dateFilter, setDateFilter] = useState<OrderDateFilter>(resolveDefaultDateFilter);
+  const [hasUserChangedDateFilter, setHasUserChangedDateFilter] = useState<boolean>(false);
   const [selectedDate, setSelectedDate] = useState<string>(initialDate);
   const [dateType, setDateType] = useState<'created_at' | 'completed_at'>(initialDateType);
   const [search, setSearch] = useState(initialSearchParam);
@@ -155,13 +172,17 @@ function RepairsPageContent() {
       setSearch(sanitizeInputLive(urlSearch));
     }
     const dfParam = searchParams.get('date_filter') as OrderDateFilter | null;
+    const orderIdParam = searchParams.get('id') || searchParams.get('order_id');
     const validDateFilters: OrderDateFilter[] = ['all', 'today', 'yesterday', '3_days', '7_days', '30_days'];
     if (dfParam && validDateFilters.includes(dfParam)) {
       setDateFilter(dfParam);
-    } else if (rawStatus || role === 'admin' || currentUser?.role === 'admin' || !dfParam) {
+    } else if (rawStatus || urlSearch || orderIdParam) {
       setDateFilter('all');
+    } else if (!hasUserChangedDateFilter) {
+      const effectiveRole = currentUser?.role || role;
+      setDateFilter(effectiveRole === 'admin' || effectiveRole === 'super_admin' ? '30_days' : '7_days');
     }
-  }, [searchParams, role, currentUser?.role]);
+  }, [searchParams, role, currentUser?.role, hasUserChangedDateFilter]);
 
   React.useEffect(() => {
     if (initialBranchParam && branches && branches.length > 0) {
@@ -1176,6 +1197,7 @@ function RepairsPageContent() {
           }}
           dateFilter={dateFilter}
           setDateFilter={(val) => {
+            setHasUserChangedDateFilter(true);
             setDateFilter(val);
             setPage(1);
           }}

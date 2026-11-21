@@ -50,6 +50,8 @@ async function handleProxy(req: NextRequest, { params }: { params: { proxy: stri
 
   if (authHeader) {
     forwardHeaders['Authorization'] = authHeader;
+  } else if (cleanPath.startsWith('api/v1/threads/')) {
+    forwardHeaders['X-Threads-Web-Proxy'] = '1';
   }
 
   let body: Buffer | undefined = undefined;
@@ -78,7 +80,7 @@ async function handleProxy(req: NextRequest, { params }: { params: { proxy: stri
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
 
   try {
     const res = await fetch(url, {
