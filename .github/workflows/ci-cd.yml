@@ -111,7 +111,7 @@ jobs:
           echo "SSH_READY=true" >> $GITHUB_ENV
           printf "Host *\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking accept-new\n" >> ~/.ssh/config
           chmod 600 ~/.ssh/config
-          ssh-keyscan -p ${{ secrets.VPS_PORT || 22 }} -H ${{ secrets.VPS_HOST || '103.48.84.51' }} >> ~/.ssh/known_hosts
+          ssh-keyscan -p ${{ secrets.VPS_PORT || 22 }} -H ${{ secrets.VPS_HOST || '45.119.85.236' }} >> ~/.ssh/known_hosts
 
       - name: 2. Pull Latest Code, Run Migrations & Restart Services on VPS
         run: |
@@ -120,22 +120,34 @@ jobs:
             curl -fsSI https://api.fixo.com.vn
             exit 0
           fi
-          ssh -p ${{ secrets.VPS_PORT || 22 }} ${{ secrets.VPS_USER || 'root' }}@${{ secrets.VPS_HOST || '103.48.84.51' }} << 'EOF'
+          ssh -p ${{ secrets.VPS_PORT || 22 }} ${{ secrets.VPS_USER || 'root' }}@${{ secrets.VPS_HOST || '45.119.85.236' }} << 'EOF'
             set -e
             cd /var/www/bed-podscare
             git config core.fileMode false
-            git fetch origin main </dev/null
+            for attempt in 1 2 3 4; do
+              if git fetch origin main </dev/null; then
+                break
+              fi
+              if [ "$attempt" -eq 4 ]; then
+                echo "git fetch failed after 4 attempts"
+                exit 1
+              fi
+              sleep 3
+            done
             git reset --hard origin/main
             cd /var/www/bed-podscare/apps/api
-            PHP_BIN=$(command -v php8.3 || command -v php8.2 || command -v php)
+            PHP_BIN=$(command -v php8.3 || command -v php)
             COMPOSER_BIN=$(command -v composer)
-            COMPOSER_ALLOW_SUPERUSER=1 "$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction --ignore-platform-req=php </dev/null
-            "$PHP_BIN" artisan migrate --force
-            "$PHP_BIN" artisan optimize:clear
-            "$PHP_BIN" artisan queue:restart
-            chown -R www-data:www-data storage bootstrap/cache || true
-            chmod -R ug+rwx storage bootstrap/cache || true
-            supervisorctl restart laravel-api:* laravel-worker:* || true
-            systemctl reload php8.2-fpm || true
-            systemctl reload php8.3-fpm || true
+            COMPOSER_ALLOW_SUPERUSER=1 "$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction --no-scripts --ignore-platform-req=php </dev/null
+            chown -R www-data:www-data storage bootstrap/cache
+            chmod -R ug+rwx storage bootstrap/cache
+            sudo -u www-data "$PHP_BIN" artisan package:discover --ansi
+            sudo -u www-data "$PHP_BIN" artisan migrate --force
+            sudo -u www-data "$PHP_BIN" artisan storage:link || true
+            sudo -u www-data "$PHP_BIN" artisan optimize:clear
+            sudo -u www-data "$PHP_BIN" artisan optimize
+            systemctl reload php8.3-fpm
+            sudo -u www-data "$PHP_BIN" artisan queue:restart
+            supervisorctl restart bed-podscare-reverb || true
           EOF
+          curl -fsSI https://api.fixo.com.vn/up
