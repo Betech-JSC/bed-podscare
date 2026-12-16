@@ -64,6 +64,7 @@ jobs:
           composer install --no-interaction --prefer-dist --ignore-platform-req=php
           php artisan key:generate
           php artisan migrate --force
+          APP_ENV=testing php artisan db:seed --force
           php artisan test
 
       - name: 6. Install Workspace Dependencies, Type-Check & Build Frontend

@@ -19,6 +19,11 @@ class TenantScope implements Scope
     protected static ?int $cachedMasterTenantId = null;
 
     /**
+     * Cờ đánh dấu đã phân giải fixo-master trong request hiện tại (bao gồm cả negative cache khi không tồn tại).
+     */
+    protected static bool $masterTenantResolved = false;
+
+    /**
      * Cờ chống đệ quy vô hạn khi Guard (Sanctum) đang truy vấn model User để xác thực Bearer Token.
      */
     protected static bool $isResolvingUser = false;
@@ -28,7 +33,7 @@ class TenantScope implements Scope
      */
     public static function resolveMasterTenantId(): ?int
     {
-        if (self::$cachedMasterTenantId !== null) {
+        if (self::$masterTenantResolved) {
             return self::$cachedMasterTenantId;
         }
 
@@ -37,6 +42,7 @@ class TenantScope implements Scope
                 $cachedId = Cache::get(self::MASTER_TENANT_CACHE_KEY);
                 if (is_int($cachedId) && $cachedId > 0) {
                     self::$cachedMasterTenantId = $cachedId;
+                    self::$masterTenantResolved = true;
 
                     return self::$cachedMasterTenantId;
                 }
@@ -46,6 +52,7 @@ class TenantScope implements Scope
         }
 
         $id = Tenant::where('code', 'fixo-master')->value('id');
+        self::$masterTenantResolved = true;
         if ($id !== null) {
             self::$cachedMasterTenantId = (int) $id;
 
@@ -56,6 +63,8 @@ class TenantScope implements Scope
                     // Ignore cache store errors
                 }
             }
+        } else {
+            self::$cachedMasterTenantId = null;
         }
 
         return self::$cachedMasterTenantId;
@@ -67,6 +76,7 @@ class TenantScope implements Scope
     public static function clearMemoryCache(): void
     {
         self::$cachedMasterTenantId = null;
+        self::$masterTenantResolved = false;
         self::$isResolvingUser = false;
     }
 
@@ -76,6 +86,7 @@ class TenantScope implements Scope
     public static function clearCache(): void
     {
         self::$cachedMasterTenantId = null;
+        self::$masterTenantResolved = false;
         self::$isResolvingUser = false;
 
         try {
