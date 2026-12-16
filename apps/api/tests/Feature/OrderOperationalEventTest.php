@@ -17,7 +17,7 @@ class OrderOperationalEventTest extends TestCase
     use DatabaseTransactions;
 
     /**
-     * Test that OrderOperationalEvent implements ShouldBroadcastNow (and ShouldBroadcast).
+     * Test that OrderOperationalEvent implements queued ShouldBroadcast (not synchronous ShouldBroadcastNow) on broadcast queue.
      */
     public function test_event_implements_should_broadcast(): void
     {
@@ -31,7 +31,8 @@ class OrderOperationalEventTest extends TestCase
         );
 
         $this->assertInstanceOf(ShouldBroadcast::class, $event);
-        $this->assertInstanceOf(ShouldBroadcastNow::class, $event);
+        $this->assertNotInstanceOf(ShouldBroadcastNow::class, $event);
+        $this->assertSame('broadcast', $event->broadcastQueue);
     }
 
     /**

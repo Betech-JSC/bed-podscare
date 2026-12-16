@@ -167,7 +167,7 @@ export default function ShipmentsPage() {
           </Button>
         </div>
 
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
           <div className="mb-4">
             <FilterBar
               searchValue={search}

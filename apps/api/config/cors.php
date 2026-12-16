@@ -8,7 +8,7 @@ return [
         'https://fixo.com.vn,https://www.fixo.com.vn,https://app.fixo.com.vn,https://bed-podscare.vercel.app,http://localhost:3000,http://127.0.0.1:3000'
     ))),
     'allowed_origins_patterns' => [
-        '#^https://.*\.vercel\.app$#',
+        '#^https://bed-podscare(-[a-z0-9-]+)?\.vercel\.app$#',
         '#^https://.*\.fixo\.com\.vn$#',
     ],
     'allowed_headers' => ['*'],

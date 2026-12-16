@@ -1,4 +1,5 @@
 import type { RevenueOrderBreakdownItem } from '@podscare/types';
+import type { KpiOrdersBreakdownParams } from '@podscare/api-client';
 
 export interface RevenueExcelExportOptions {
   items: RevenueOrderBreakdownItem[];
@@ -316,4 +317,38 @@ export function downloadRevenueExcelReport(
   }
 
   return result;
+}
+
+export interface FetchRevenueExcelExportOptions extends Omit<RevenueExcelExportOptions, 'items'> {
+  queryParams: Omit<KpiOrdersBreakdownParams, 'page' | 'per_page' | 'all'>;
+}
+
+/**
+ * Fetch toàn bộ danh sách đơn theo bộ lọc qua GET /api/v1/kpi/orders-breakdown?per_page=all
+ * (opt-in export, cap 1000 bản ghi) và tải xuống file Excel (.xls).
+ */
+export async function fetchAndDownloadRevenueExcelReport(
+  options: FetchRevenueExcelExportOptions
+): Promise<RevenueExcelWorkbookResult> {
+  const { kpiService } = await import('@podscare/api-client');
+  const res = await kpiService.getOrdersBreakdown({
+    ...options.queryParams,
+    per_page: 'all',
+    all: true,
+  });
+  const payload = res?.data || res;
+  const items: RevenueOrderBreakdownItem[] = Array.isArray(payload?.data)
+    ? payload.data
+    : Array.isArray(payload)
+    ? payload
+    : [];
+
+  return downloadRevenueExcelReport({
+    items,
+    periodLabel: options.periodLabel,
+    fromDate: options.fromDate,
+    toDate: options.toDate,
+    branchName: options.branchName,
+    fileNamePrefix: options.fileNamePrefix,
+  });
 }

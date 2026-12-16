@@ -9,12 +9,12 @@ export interface StatusTagProps {
 }
 
 const statusColorMap: Record<OrderStatusType, string> = {
-  wait: 'text-[#b77a21] bg-[#faf3e7]',
-  progress: 'text-[#4778a4] bg-[#edf4f8]',
-  ready: 'text-[#28805e] bg-[#eaf5ef]',
-  danger: 'text-[#bc5b52] bg-[#fbefed]',
-  new: 'text-[#7e729c] bg-[#f2eff8]',
-  gray: 'text-[#77847e] bg-[#f0f3f1]',
+  wait: 'text-[#8c5a12] bg-[#faf3e7]',
+  progress: 'text-[#2d5c86] bg-[#edf4f8]',
+  ready: 'text-[#186346] bg-[#eaf5ef]',
+  danger: 'text-[#9e3e36] bg-[#fbefed]',
+  new: 'text-[#5c507b] bg-[#f2eff8]',
+  gray: 'text-[#525f59] bg-[#f0f3f1]',
 };
 
 export const StatusTag: React.FC<StatusTagProps> = ({

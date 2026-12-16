@@ -272,7 +272,7 @@ export function buildCustomerCopyHtml(order: RepairOrder, origin?: string, brand
       <div style="font-size: 8.5px; font-weight: bold; margin-top: 2px; color: #176b58; text-align: center;">Thời hạn bảo hành: ${warrantyMonths} tháng (Đến ngày ${formattedExpiryDate})</div>
       <div style="font-size: 8px; color: #444444; margin-top: 4px; border-top: 1px dotted #cccccc; padding-top: 3px; text-align: left;">
         <div style="font-weight: 800; text-align: center; margin-bottom: 2px; text-transform: uppercase;">ĐIỀU KHOẢN & CHÍNH SÁCH BẢO HÀNH</div>
-        <div style="margin-bottom: 1.5px;">• <b>Tem niêm phong:</b> Thiết bị còn nguyên tem PodsCare, không có dấu hiệu tẩy xóa, rách rời.</div>
+        <div style="margin-bottom: 1.5px;">• <b>Tem niêm phong:</b> Thiết bị còn nguyên tem FIXO, không có dấu hiệu tẩy xóa, rách rời.</div>
         <div style="margin-bottom: 1.5px;">• <b>Từ chối bảo hành:</b> Rơi vỡ, cấn móp, biến dạng vật lý hoặc chất lỏng/nước xâm nhập.</div>
         <div style="margin-bottom: 1.5px;">• <b>Phạm vi:</b> Chỉ bảo hành đúng linh kiện & chức năng thay thế/sửa chữa ghi trên phiếu.</div>
         <div>• <b>Tra cứu:</b> Tra cứu bảo hành điện tử bằng SĐT hoặc quét mã QR bên dưới.</div>
@@ -591,7 +591,7 @@ export function buildCombinedCustomerCopyHtml(
       <div style="font-size: 8.5px; font-weight: bold; margin-top: 2px; color: #176b58; text-align: center;">Thời hạn bảo hành: ${warrantyMonths} tháng (Đến ngày ${formattedExpiryDate})</div>
       <div style="font-size: 8px; color: #444444; margin-top: 4px; border-top: 1px dotted #cccccc; padding-top: 3px; text-align: left;">
         <div style="font-weight: 800; text-align: center; margin-bottom: 2px; text-transform: uppercase;">ĐIỀU KHOẢN VÀ CHÍNH SÁCH BẢO HÀNH TIÊU CHUẨN</div>
-        <div style="margin-bottom: 1.5px;">• <b>Tem niêm phong:</b> Thiết bị còn nguyên tem PodsCare, không có dấu hiệu tẩy xóa, rách rời.</div>
+        <div style="margin-bottom: 1.5px;">• <b>Tem niêm phong:</b> Thiết bị còn nguyên tem FIXO, không có dấu hiệu tẩy xóa, rách rời.</div>
         <div style="margin-bottom: 1.5px;">• <b>Từ chối bảo hành:</b> Rơi vỡ, cấn móp, biến dạng vật lý hoặc chất lỏng/nước xâm nhập.</div>
         <div style="margin-bottom: 1.5px;">• <b>Phạm vi:</b> Chỉ bảo hành đúng linh kiện & chức năng thay thế/sửa chữa ghi trên phiếu.</div>
         <div>• <b>Tra cứu:</b> Tra cứu bảo hành điện tử bằng SĐT hoặc quét mã QR bên dưới.</div>

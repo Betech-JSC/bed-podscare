@@ -53,6 +53,7 @@ export const iconPaths: Record<string, string> = {
   chevronRight: '<polyline points="9 5 16 12 9 19"/>',
   chevronDown: '<polyline points="6 9 12 15 18 9"/>',
   play: '<polygon points="6 4 20 12 6 20 6 4"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   earbudLeft: '<path d="M14 5a5 5 0 0 0-8 4c0 2.5 1.8 4.5 4 4.9V20a1.5 1.5 0 0 0 3 0v-6.5A4.9 4.9 0 0 0 14 5Z"/><circle cx="10" cy="9" r="1.2"/>',
   earbudRight: '<path d="M10 5a5 5 0 0 1 8 4c0 2.5-1.8 4.5-4 4.9V20a1.5 1.5 0 0 1-3 0v-6.5A4.9 4.9 0 0 1 10 5Z"/><circle cx="14" cy="9" r="1.2"/>',
   chargingCase: '<rect x="4" y="5" width="16" height="14" rx="5"/><line x1="4" y1="11" x2="20" y2="11"/><circle cx="12" cy="14.5" r="1"/>',

@@ -37,7 +37,7 @@ class TelegramAiMemoryServiceTest extends TestCase
 
         Config::set('services.telegram.bot_token', 'test_bot_token_phase5');
         Config::set('services.telegram.bot_username', 'PodsCareNotifyBot');
-        Config::set('services.telegram.webhook_secret', '');
+        Config::set('services.telegram.webhook_secret', 'test_telegram_webhook_secret');
         Config::set('services.gemini.base_url', 'http://127.0.0.1:20128/v1');
         Config::set('services.gemini.api_key', '9router-local');
         Config::set('services.gemini.model', 'podscare-ai');
@@ -453,7 +453,7 @@ class TelegramAiMemoryServiceTest extends TestCase
         });
 
         // Thực thi Lượt 1: "Ai thay vỏ thép đen ngày 18/10?"
-        $resTurn1 = $this->postJson('/api/v1/webhooks/telegram', [
+        $resTurn1 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 95001,
             'message'   => [
                 'message_id' => 501,
@@ -474,7 +474,7 @@ class TelegramAiMemoryServiceTest extends TestCase
         $order->update(['total_price' => 950000]);
 
         // Thực thi Lượt 2: "Đơn đó của khách nào, bảo hành bao lâu?"
-        $resTurn2 = $this->postJson('/api/v1/webhooks/telegram', [
+        $resTurn2 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 95002,
             'message'   => [
                 'message_id' => 502,
@@ -491,7 +491,7 @@ class TelegramAiMemoryServiceTest extends TestCase
         $this->assertStringContainsString('Anh Tuấn', $capturedSystemPrompts[3]);
 
         // Thực thi Lượt 3: "Khách đó số điện thoại gì?"
-        $resTurn3 = $this->postJson('/api/v1/webhooks/telegram', [
+        $resTurn3 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 95003,
             'message'   => [
                 'message_id' => 503,

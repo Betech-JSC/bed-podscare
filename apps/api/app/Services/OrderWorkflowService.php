@@ -1150,6 +1150,7 @@ class OrderWorkflowService extends BaseWorkflowService
                 $existingTxCodes->put($txCode, true);
 
                 \App\Models\InventoryTransaction::create([
+                    'tenant_id'          => $part->tenant_id ?? $order->tenant_id,
                     'transaction_code'   => $txCode,
                     'part_id'            => $partId,
                     'branch_id'          => $order->branch_id,
@@ -1246,6 +1247,7 @@ class OrderWorkflowService extends BaseWorkflowService
                     : "Hoàn kho tự động do hoàn trả / hủy đơn sửa chữa {$order->order_code}";
 
                 \App\Models\InventoryTransaction::create([
+                    'tenant_id'          => $part?->tenant_id ?? $firstExport->tenant_id ?? $order->tenant_id,
                     'transaction_code'   => $txCode,
                     'part_id'            => $partId,
                     'branch_id'          => $branchId,
@@ -1328,6 +1330,7 @@ class OrderWorkflowService extends BaseWorkflowService
                 $note = "Hoàn kho tự động (import_return) do hoàn tiền đơn sửa chữa {$order->order_code}: {$reason}";
 
                 \App\Models\InventoryTransaction::create([
+                    'tenant_id'          => $part?->tenant_id ?? $tx->tenant_id ?? $order->tenant_id,
                     'transaction_code'   => $txCode,
                     'part_id'            => $tx->part_id,
                     'branch_id'          => $tx->branch_id,

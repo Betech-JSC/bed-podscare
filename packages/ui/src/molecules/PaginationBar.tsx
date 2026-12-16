@@ -11,13 +11,14 @@ export interface PaginationBarProps {
   onPerPageChange: (perPage: number | 'all') => void;
   itemLabel?: string;
   perPageOptions?: Array<number | 'all'>;
+  allowAll?: boolean;
   compact?: boolean;
   testIdPrefix?: string;
   isLoading?: boolean;
   className?: string;
 }
 
-const DEFAULT_PER_PAGE_OPTIONS: Array<number | 'all'> = [15, 30, 50, 100, 'all'];
+const DEFAULT_PER_PAGE_OPTIONS: Array<number | 'all'> = [15, 30, 50, 100];
 
 export const PaginationBar: React.FC<PaginationBarProps> = ({
   currentPage,
@@ -30,11 +31,19 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
   onPerPageChange,
   itemLabel = 'bản ghi',
   perPageOptions = DEFAULT_PER_PAGE_OPTIONS,
+  allowAll = false,
   compact = false,
   testIdPrefix = 'pagination',
   isLoading = false,
   className = '',
 }) => {
+  const effectivePerPageOptions = useMemo<Array<number | 'all'>>(() => {
+    const base = [...perPageOptions];
+    if ((allowAll || perPage === 'all') && !base.includes('all')) {
+      base.push('all');
+    }
+    return base;
+  }, [perPageOptions, allowAll, perPage]);
   const safeTotal = Math.max(0, Number(total) || 0);
   const safeLastPage = Math.max(1, Number(lastPage) || 1);
   const safeCurrentPage = Math.min(Math.max(1, Number(currentPage) || 1), safeLastPage);
@@ -110,7 +119,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
             }}
             className="text-xs border border-[#d8e2dc] rounded-[7px] px-2.5 py-1 bg-white text-[#1c302b] font-semibold tabular-nums outline-none focus:border-[#176b58] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {perPageOptions.map((opt) => (
+            {effectivePerPageOptions.map((opt) => (
               <option key={String(opt)} value={opt}>
                 {opt === 'all' ? 'Tất cả' : `${opt} / trang`}
               </option>
@@ -154,7 +163,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
               }}
               className={`min-w-[28px] h-7 px-2 rounded-[7px] font-bold font-mono text-xs tabular-nums transition-colors ${
                 isCurrent
-                  ? 'bg-[#176b58] text-white border border-[#176b58] shadow-xs'
+                  ? 'bg-[#176b58] text-white border border-[#176b58] shadow-card'
                   : 'bg-white text-[#4b5b53] border border-[#d8e2dc] hover:bg-[#eaf4ef] hover:text-[#176b58]'
               } ${isPageDisabled ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}
             >

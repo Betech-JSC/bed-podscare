@@ -320,12 +320,12 @@ class WarrantyPaginationAndSummaryTest extends TestCase
 
         $this->assertCount(55, $resAllFlag->json('data.data'));
 
-        // 3. Kẹp trần per_page tối đa 500 khi truyền số lớn (VD: 2000)
+        // 3. Kẹp trần per_page tối đa 100 khi truyền số lớn (VD: 2000)
         $resClampMax = $this->actingAs($this->adminTenantA, 'sanctum')
             ->getJson('/api/v1/warranties?per_page=2000');
 
         $resClampMax->assertStatus(200)
-            ->assertJsonPath('data.per_page', 500)
+            ->assertJsonPath('data.per_page', 100)
             ->assertJsonPath('data.total', 55);
 
         // 4. Kẹp sàn per_page tối thiểu 1 khi truyền 0 hoặc số âm

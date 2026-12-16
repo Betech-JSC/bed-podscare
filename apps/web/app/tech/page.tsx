@@ -15,13 +15,13 @@ import {
   resolveOrderStatus,
   sanitizeInputLive,
   sanitizeSearchQuery,
-  matchesPhoneFlexible,
 } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
 import { TechOrderDetailModal } from '../components/TechOrderDetailModal';
 import { HandoverTechModal } from '../components/HandoverTechModal';
 import { SpecialPartsRequestModal } from '../components/SpecialPartsRequestModal';
 import { usePodsCare } from '../providers';
+import { useDebounce } from '../hooks/useDebounce';
 import type { RepairOrder } from '@podscare/types';
 import { normalizeStatusCode } from '../repairs/fsm';
 import { useSilentPrint } from '../components/print';
@@ -29,20 +29,26 @@ import { useSilentPrint } from '../components/print';
 export default function TechnicianQueuePage() {
   const { toast } = useToast();
   const {
-    orders,
     currentUser,
     branch,
     branchId,
     setBranch,
     branches,
+    ensureBranches,
     role,
     invalidateOrders,
     updateOrder,
   } = usePodsCare();
 
+  // P0-2: Bảo đảm danh sách chi nhánh luôn được nạp cho bộ lọc chi nhánh trên /tech
+  React.useEffect(() => {
+    void ensureBranches();
+  }, [ensureBranches]);
+
   const [dateFilter, setDateFilter] = useState<'today' | '3_days' | '7_days'>('today');
   const [activeTab, setActiveTab] = useState<'my_orders' | 'available' | 'completed' | 'special_parts'>('my_orders');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [page, setPage] = useState<number>(1);
   const [perPage, setPerPage] = useState<number | 'all'>(15);
   const [selectedOrder, setSelectedOrder] = useState<RepairOrder | null>(null);
@@ -54,30 +60,177 @@ export default function TechnicianQueuePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { printReceipt, isPrinting: isSilentPrinting } = useSilentPrint();
 
-  // Nạp đơn hàng theo phạm vi thời gian (ca làm việc) của kỹ thuật viên
+  const mapRawTechOrder = React.useCallback((o: any): RepairOrder => {
+    const mappedStatus = resolveOrderStatus(o.status);
+    return {
+      id: o.order_code || String(o.id),
+      order_type: o.order_type || o.orderType || 'in_store',
+      orderType: o.order_type || o.orderType || 'in_store',
+      name: o.customer?.name || 'Khách lẻ',
+      phone: o.customer?.phone || '',
+      deviceCategory: o.device_model?.category || 'AirPods',
+      device: o.device_model?.name || 'AirPods',
+      serial: o.serial_number || 'Chưa cập nhật',
+      issue: o.issue_description || 'Kiểm tra',
+      status: mappedStatus.label,
+      statusType: mappedStatus.type,
+      price: Number(o.total_price) || Number(o.estimated_price) || 0,
+      total_price: Number(o.total_price) || Number(o.price) || 0,
+      initial_price:
+        o.initial_price !== null && o.initial_price !== undefined
+          ? Number(o.initial_price)
+          : Number(o.total_price) || Number(o.price) || 0,
+      initialPrice:
+        o.initial_price !== null && o.initial_price !== undefined
+          ? Number(o.initial_price)
+          : Number(o.total_price) || Number(o.price) || 0,
+      additional_services: Array.isArray(o.additional_services)
+        ? o.additional_services
+        : Array.isArray(o.additionalServices)
+        ? o.additionalServices
+        : [],
+      additionalServices: Array.isArray(o.additional_services)
+        ? o.additional_services
+        : Array.isArray(o.additionalServices)
+        ? o.additionalServices
+        : [],
+      device_model_id: o.device_model_id || o.device_model?.id || null,
+      tech: o.technician?.name || 'Chưa phân công',
+      technicianId: o.technician_id ?? o.technician?.id ?? null,
+      technician_id: o.technician_id ?? o.technician?.id ?? null,
+      date: o.created_at
+        ? new Intl.DateTimeFormat('vi-VN').format(new Date(o.created_at))
+        : 'Hôm nay',
+      branch: o.branch?.name || 'Chi nhánh FIXO',
+      branchId: o.branch_id || o.branch?.id || 1,
+      branchName: o.branch?.name || 'Chi nhánh FIXO',
+      accessories: o.accessories,
+      appearance: o.appearance_notes,
+      testNote:
+        o.test_note ||
+        o.testNote ||
+        (Array.isArray(o.intake_checklists) ? o.intake_checklists.find((c: any) => c.note)?.note : '') ||
+        '',
+      test_note: o.test_note || o.testNote || '',
+      repairNote: o.repair_note,
+      partsUsed: o.parts_used_summary,
+      parts_needed: o.parts_needed,
+      partsNeeded: o.parts_needed,
+      special_parts_needed: o.special_parts_needed,
+      specialPartsNeeded: o.special_parts_needed,
+      special_parts_status: o.special_parts_status,
+      specialPartsStatus: o.special_parts_status,
+      special_parts_requested_at: o.special_parts_requested_at,
+      specialPartsRequestedAt: o.special_parts_requested_at,
+      special_parts_fulfilled_at: o.special_parts_fulfilled_at,
+      specialPartsFulfilledAt: o.special_parts_fulfilled_at,
+      paused_at: o.paused_at,
+      pausedAt: o.paused_at,
+      finalCheck: o.final_check_result,
+      qcIssue: o.qc_note,
+      acceptedAt: o.tech_accepted_at,
+      startedAt: o.repair_started_at,
+      completedAt: o.repair_completed_at,
+      customerApprovedAt: o.customer_approved_at,
+      createdAt: o.created_at,
+      intake_batch_code: o.intake_batch_code,
+      batchOrders: o.batch_orders || o.batchOrders,
+    };
+  }, []);
+
+  const isAdminViewer = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
+
+  // Server-side counts cho KPI & tab badges (tái sử dụng cache sidebar-counts từ AppShell)
+  const { data: sidebarCounts } = useQuery({
+    queryKey: ['orders-sidebar-counts', branchId ?? 'all'],
+    queryFn: async () => {
+      const res = await repairService.getSidebarCounts(
+        branchId && branchId !== 'all' ? { branch_id: branchId } : undefined
+      );
+      return res?.data || res;
+    },
+    staleTime: 30 * 1000,
+  });
+
+  // Nạp đơn hàng theo tab + phân trang server-side (mặc định per_page=15)
   const {
     data: apiOrdersData,
     isLoading: isTechOrdersLoading,
     refetch,
   } = useQuery({
-    queryKey: ['tech-orders', branchId, dateFilter],
+    queryKey: ['tech-orders', branchId, dateFilter, activeTab, debouncedSearch, page, perPage, currentUser?.id, isAdminViewer],
     queryFn: async () => {
+      const cleanSearch = sanitizeSearchQuery(debouncedSearch);
       const params: Record<string, any> = {
-        per_page: 'all',
-        all: true,
+        page: perPage === 'all' ? 1 : page,
+        per_page: perPage,
         date_filter: dateFilter,
       };
+      if (perPage === 'all') {
+        params.all = true;
+      }
       if (branchId && branchId !== 'all') {
         params.branch_id = branchId;
+      }
+      if (cleanSearch) {
+        params.q = cleanSearch;
+      }
+      if (activeTab === 'available') {
+        params.statuses = 'waiting_tech,received,inspecting';
+        params.technician_id = 'unassigned';
+      } else if (activeTab === 'my_orders') {
+        params.statuses = 'in_repair,waiting_parts,rework_needed,assigned';
+        if (!isAdminViewer && currentUser?.id) {
+          params.technician_id = currentUser.id;
+        }
+      } else if (activeTab === 'completed') {
+        params.statuses = 'ready_for_return,waiting_pickup,completed,waiting_qc';
+        if (!isAdminViewer && currentUser?.id) {
+          params.technician_id = currentUser.id;
+        }
+      } else if (activeTab === 'special_parts') {
+        params.special_parts_status = 'all';
+        if (!isAdminViewer && currentUser?.id) {
+          params.technician_id = currentUser.id;
+        }
       }
       const res = await repairService.getRepairs(params);
       return res?.data || res;
     },
   });
 
+  // Lazy-fetch chi tiết đơn đầy đủ (GET /api/v1/orders/{id}) khi mở TechOrderDetailModal
+  const selectedOrderDetailId = detailModalOpen && selectedOrder?.id ? selectedOrder.id : null;
+  const { data: selectedOrderDetail } = useQuery({
+    queryKey: ['order-detail', selectedOrderDetailId],
+    queryFn: async () => {
+      if (!selectedOrderDetailId) return null;
+      const res = await repairService.getRepairById(selectedOrderDetailId);
+      const o = res?.data || res;
+      return o ? mapRawTechOrder(o) : null;
+    },
+    enabled: Boolean(selectedOrderDetailId),
+    staleTime: 30 * 1000,
+  });
+
+  const activeSelectedOrder = useMemo(() => {
+    if (!selectedOrder) return null;
+    if (selectedOrderDetail && String(selectedOrderDetail.id) === String(selectedOrder.id)) {
+      return { ...selectedOrder, ...selectedOrderDetail };
+    }
+    return selectedOrder;
+  }, [selectedOrder, selectedOrderDetail]);
+
   const handlePrintRoutingSlip = async (order: RepairOrder) => {
     toast(`Đang gửi lệnh in tem khay K80 cho đơn ${order.id}...`, 'info');
-    await printReceipt(order, 'k80', true);
+    try {
+      const res = await repairService.getRepairById(order.id);
+      const raw = res?.data || res;
+      const fullOrder = raw ? { ...order, ...mapRawTechOrder(raw) } : order;
+      await printReceipt(fullOrder, 'k80', true);
+    } catch {
+      await printReceipt(order, 'k80', true);
+    }
   };
 
   const handleOpenHandoverModal = (order: RepairOrder) => {
@@ -92,212 +245,70 @@ export default function TechnicianQueuePage() {
   const mappedApiOrders: RepairOrder[] = useMemo(() => {
     const raw = apiOrdersData?.data || apiOrdersData;
     if (!Array.isArray(raw)) {
-      return orders || [];
+      return [];
     }
-    return raw.map((o: any) => {
-      const mappedStatus = resolveOrderStatus(o.status);
-      return {
-        id: o.order_code || String(o.id),
-        order_type: o.order_type || o.orderType || 'in_store',
-        orderType: o.order_type || o.orderType || 'in_store',
-        name: o.customer?.name || 'Khách lẻ',
-        phone: o.customer?.phone || '',
-        deviceCategory: o.device_model?.category || 'AirPods',
-        device: o.device_model?.name || 'AirPods',
-        serial: o.serial_number || 'Chưa cập nhật',
-        issue: o.issue_description || 'Kiểm tra',
-        status: mappedStatus.label,
-        statusType: mappedStatus.type,
-        price: Number(o.total_price) || Number(o.estimated_price) || 0,
-        total_price: Number(o.total_price) || Number(o.price) || 0,
-        initial_price: o.initial_price !== null && o.initial_price !== undefined ? Number(o.initial_price) : (Number(o.total_price) || Number(o.price) || 0),
-        initialPrice: o.initial_price !== null && o.initial_price !== undefined ? Number(o.initial_price) : (Number(o.total_price) || Number(o.price) || 0),
-        additional_services: Array.isArray(o.additional_services) ? o.additional_services : (Array.isArray(o.additionalServices) ? o.additionalServices : []),
-        additionalServices: Array.isArray(o.additional_services) ? o.additional_services : (Array.isArray(o.additionalServices) ? o.additionalServices : []),
-        device_model_id: o.device_model_id || o.device_model?.id || null,
-        tech: o.technician?.name || 'Chưa phân công',
-        technicianId: o.technician_id ?? o.technician?.id ?? null,
-        technician_id: o.technician_id ?? o.technician?.id ?? null,
-        date: o.created_at
-          ? new Intl.DateTimeFormat('vi-VN').format(new Date(o.created_at))
-          : 'Hôm nay',
-        branch: o.branch?.name || 'Chi nhánh FIXO',
-        branchId: o.branch_id || o.branch?.id || 1,
-        branchName: o.branch?.name || 'Chi nhánh FIXO',
-        accessories: o.accessories,
-        appearance: o.appearance_notes,
-        testNote: o.test_note || o.testNote || (Array.isArray(o.intake_checklists) ? o.intake_checklists.find((c: any) => c.note)?.note : '') || '',
-        test_note: o.test_note || o.testNote || '',
-        repairNote: o.repair_note,
-        partsUsed: o.parts_used_summary,
-        parts_needed: o.parts_needed,
-        partsNeeded: o.parts_needed,
-        special_parts_needed: o.special_parts_needed,
-        specialPartsNeeded: o.special_parts_needed,
-        special_parts_status: o.special_parts_status,
-        specialPartsStatus: o.special_parts_status,
-        special_parts_requested_at: o.special_parts_requested_at,
-        specialPartsRequestedAt: o.special_parts_requested_at,
-        special_parts_fulfilled_at: o.special_parts_fulfilled_at,
-        specialPartsFulfilledAt: o.special_parts_fulfilled_at,
-        paused_at: o.paused_at,
-        pausedAt: o.paused_at,
-        finalCheck: o.final_check_result,
-        qcIssue: o.qc_note,
-        acceptedAt: o.tech_accepted_at,
-        startedAt: o.repair_started_at,
-        completedAt: o.repair_completed_at,
-        customerApprovedAt: o.customer_approved_at,
-        createdAt: o.created_at,
-        intake_batch_code: o.intake_batch_code,
-        batchOrders: o.batch_orders || o.batchOrders,
-      };
-    });
-  }, [apiOrdersData, orders]);
-
-  // Lọc danh sách đơn theo chi nhánh được phân công hoặc chi nhánh đang chọn và từ khóa tìm kiếm
-  const branchFilteredOrders = useMemo(() => {
-    let base = mappedApiOrders;
-    if (branchId !== 'all' && branchId !== undefined && branchId !== null) {
-      const branchString = typeof branch === 'string' ? branch : ((branch as any)?.name || '');
-      base = base.filter((o) => {
-        const matchId = o.branchId !== undefined && String(o.branchId) === String(branchId);
-        const matchName = o.branch && branchString ? o.branch.includes(branchString) || branchString.includes(o.branch) : false;
-        return matchId || matchName;
-      });
-    }
-    const cleanQ = sanitizeSearchQuery(search).toLowerCase();
-    if (!cleanQ) return base;
-    return base.filter((o) => {
-      return (
-        o.id.toLowerCase().includes(cleanQ) ||
-        o.name.toLowerCase().includes(cleanQ) ||
-        o.phone.toLowerCase().includes(cleanQ) ||
-        matchesPhoneFlexible(o.phone, cleanQ) ||
-        (o.serial || '').toLowerCase().includes(cleanQ) ||
-        o.device.toLowerCase().includes(cleanQ) ||
-        o.issue.toLowerCase().includes(cleanQ)
-      );
-    });
-  }, [mappedApiOrders, branch, branchId, search]);
+    return raw.map(mapRawTechOrder);
+  }, [apiOrdersData, mapRawTechOrder]);
 
   React.useEffect(() => {
     setPage(1);
-  }, [dateFilter, branchId, search, activeTab]);
+  }, [dateFilter, branchId, debouncedSearch, activeTab]);
 
-  // 1. Hàng đợi máy mới (Live Dispatch): Các đơn waiting_tech chưa có Kỹ Thuật nhận
-  const availableOrders = useMemo(() => {
-    return branchFilteredOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      const isUnassigned = !o.technicianId && !o.technician_id;
-      return (
-        isUnassigned &&
-        (code === 'waiting_tech' || ['Chờ kỹ thuật', 'Đã duyệt', 'Tiếp nhận mới'].includes(o.status))
-      );
-    });
-  }, [branchFilteredOrders]);
+  // Danh sách đã lọc & phân trang từ server theo activeTab
+  const myActiveOrders = activeTab === 'my_orders' ? mappedApiOrders : [];
+  const availableOrders = activeTab === 'available' ? mappedApiOrders : [];
+  const myCompletedTodayOrders = activeTab === 'completed' ? mappedApiOrders : [];
+  const mySpecialPartsOrders = activeTab === 'special_parts' ? mappedApiOrders : [];
 
-  // 2. Máy Kỹ Thuật đang sửa: Các đơn in_repair, waiting_parts, rework_needed do Kỹ Thuật phụ trách
-  const myActiveOrders = useMemo(() => {
-    return branchFilteredOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      const isMyOrder =
-        currentUser?.role === 'admin' ||
-        (currentUser?.id !== undefined &&
-          currentUser?.id !== null &&
-          Number(o.technicianId || o.technician_id) === Number(currentUser.id));
-      return (
-        isMyOrder &&
-        ['in_repair', 'waiting_parts', 'rework_needed', 'assigned'].includes(code)
-      );
-    });
-  }, [branchFilteredOrders, currentUser?.id, currentUser?.role]);
+  const total = Number(apiOrdersData?.total ?? mappedApiOrders.length) || 0;
+  const lastPage =
+    perPage === 'all'
+      ? 1
+      : Math.max(1, Number(apiOrdersData?.last_page ?? Math.ceil(total / Math.max(1, Number(perPage) || 15))));
+  const currentPage =
+    perPage === 'all'
+      ? 1
+      : Math.min(Math.max(1, Number(apiOrdersData?.current_page ?? page)), lastPage);
+  const from =
+    total === 0
+      ? 0
+      : Number(apiOrdersData?.from ?? (perPage === 'all' ? 1 : (currentPage - 1) * (Number(perPage) || 15) + 1));
+  const to =
+    total === 0
+      ? 0
+      : Number(apiOrdersData?.to ?? (perPage === 'all' ? total : Math.min(total, currentPage * (Number(perPage) || 15))));
 
-  // 3. Đã hoàn thành hôm nay: Các đơn do Kỹ Thuật phụ trách đã chuyển sang ready_for_return, waiting_pickup, completed
-  const myCompletedTodayOrders = useMemo(() => {
-    return branchFilteredOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      const isMyOrder =
-        currentUser?.role === 'admin' ||
-        (currentUser?.id !== undefined &&
-          currentUser?.id !== null &&
-          Number(o.technicianId || o.technician_id) === Number(currentUser.id));
-      return (
-        isMyOrder &&
-        ['ready_for_return', 'waiting_pickup', 'completed', 'waiting_qc'].includes(code)
-      );
-    });
-  }, [branchFilteredOrders, currentUser?.id, currentUser?.role]);
+  const byStatusCounts = sidebarCounts?.by_status || {};
+  const myActiveCount =
+    activeTab === 'my_orders'
+      ? total
+      : Number(
+          (byStatusCounts.in_repair || 0) +
+            (byStatusCounts.waiting_parts || 0) +
+            (byStatusCounts.rework_needed || 0) +
+            (byStatusCounts.assigned || 0) ||
+            sidebarCounts?.in_repair ||
+            0
+        );
+  const availableCount =
+    activeTab === 'available'
+      ? total
+      : Number((byStatusCounts.waiting_tech || 0) + (byStatusCounts.received || 0) + (byStatusCounts.inspecting || 0));
+  const inRepairCount = Number(sidebarCounts?.in_repair ?? byStatusCounts.in_repair ?? myActiveOrders.filter((o) => normalizeStatusCode(o.status) === 'in_repair' || o.status === 'Đang sửa').length);
+  const completedCount =
+    activeTab === 'completed'
+      ? total
+      : Number((sidebarCounts?.completed || 0) + (sidebarCounts?.waiting_pickup || 0) + (sidebarCounts?.waiting_qc || 0));
+  const specialPartsPendingCount = Number(
+    sidebarCounts?.special_parts_pending ??
+      mySpecialPartsOrders.filter((o) => (o.special_parts_status || o.specialPartsStatus) === 'pending').length
+  );
+  const specialPartsCount = activeTab === 'special_parts' ? total : specialPartsPendingCount;
 
-  // 4. Máy có yêu cầu mua linh kiện ngoài: Các đơn có special_parts_needed hoặc special_parts_status
-  const mySpecialPartsOrders = useMemo(() => {
-    return branchFilteredOrders.filter((o) => {
-      const isMyOrder =
-        currentUser?.role === 'admin' ||
-        (currentUser?.id !== undefined &&
-          currentUser?.id !== null &&
-          Number(o.technicianId || o.technician_id) === Number(currentUser.id));
-      const hasSpecialPart = Boolean(
-        o.special_parts_needed ||
-        o.specialPartsNeeded ||
-        o.special_parts_status ||
-        o.specialPartsStatus
-      );
-      return isMyOrder && hasSpecialPart;
-    });
-  }, [branchFilteredOrders, currentUser?.id, currentUser?.role]);
-
-  // Đếm đơn đang thao tác sửa
-  const inRepairCount = useMemo(() => {
-    return myActiveOrders.filter(
-      (o) => normalizeStatusCode(o.status) === 'in_repair' || o.status === 'Đang sửa'
-    ).length;
-  }, [myActiveOrders]);
-
-  const activeTabOrders = useMemo(() => {
-    if (activeTab === 'available') return availableOrders;
-    if (activeTab === 'completed') return myCompletedTodayOrders;
-    if (activeTab === 'special_parts') return mySpecialPartsOrders;
-    return myActiveOrders;
-  }, [activeTab, myActiveOrders, availableOrders, myCompletedTodayOrders, mySpecialPartsOrders]);
-
-  const total = activeTabOrders.length;
-  const lastPage = useMemo(() => {
-    if (perPage === 'all') return 1;
-    const size = Math.max(1, Number(perPage) || 15);
-    return Math.max(1, Math.ceil(total / size));
-  }, [perPage, total]);
-
-  const currentPage = useMemo(() => {
-    if (perPage === 'all') return 1;
-    return Math.min(Math.max(1, page), lastPage);
-  }, [perPage, page, lastPage]);
-
-  const from = useMemo(() => {
-    if (total === 0) return 0;
-    if (perPage === 'all') return 1;
-    const size = Math.max(1, Number(perPage) || 15);
-    return (currentPage - 1) * size + 1;
-  }, [total, perPage, currentPage]);
-
-  const to = useMemo(() => {
-    if (total === 0) return 0;
-    if (perPage === 'all') return total;
-    const size = Math.max(1, Number(perPage) || 15);
-    return Math.min(total, currentPage * size);
-  }, [total, perPage, currentPage]);
-
-  const paginateList = (list: RepairOrder[]) => {
-    if (perPage === 'all') return list;
-    const size = Math.max(1, Number(perPage) || 15);
-    const start = Math.max(0, (currentPage - 1) * size);
-    return list.slice(start, start + size);
-  };
-
-  const paginatedMyActiveOrders = useMemo(() => paginateList(myActiveOrders), [myActiveOrders, perPage, currentPage]);
-  const paginatedAvailableOrders = useMemo(() => paginateList(availableOrders), [availableOrders, perPage, currentPage]);
-  const paginatedCompletedOrders = useMemo(() => paginateList(myCompletedTodayOrders), [myCompletedTodayOrders, perPage, currentPage]);
-  const paginatedSpecialPartsOrders = useMemo(() => paginateList(mySpecialPartsOrders), [mySpecialPartsOrders, perPage, currentPage]);
+  const paginatedMyActiveOrders = myActiveOrders;
+  const paginatedAvailableOrders = availableOrders;
+  const paginatedCompletedOrders = myCompletedTodayOrders;
+  const paginatedSpecialPartsOrders = mySpecialPartsOrders;
 
   // Hành động Tiếp nhận máy (Grab-style live dispatch: waiting_tech -> in_repair)
   const handleGrabOrder = async (order: RepairOrder) => {
@@ -435,13 +446,11 @@ export default function TechnicianQueuePage() {
         </div>
 
         {/* Top Red Alert Banner khi có linh kiện đặc biệt đang chờ mua ngoài */}
-        {mySpecialPartsOrders.some(
-          (o) => (o.special_parts_status || o.specialPartsStatus) === 'pending'
-        ) && (
+        {specialPartsPendingCount > 0 && (
           <div
             data-testid="tech-special-parts-red-alert-banner"
             onClick={() => setActiveTab('special_parts')}
-            className="bg-red-50 border border-red-300 rounded-[12px] p-3.5 px-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-red-100/70 transition-all shadow-2xs"
+            className="bg-red-50 border border-red-300 rounded-[12px] p-3.5 px-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-red-100/70 transition-all shadow-sm"
           >
             <div className="flex items-center gap-2.5 text-red-700">
               <span className="w-8 h-8 rounded-[8px] bg-red-600 text-white grid place-items-center flex-none">
@@ -449,13 +458,7 @@ export default function TechnicianQueuePage() {
               </span>
               <div>
                 <b className="text-xs sm:text-sm font-bold block text-red-800">
-                  CẢNH BÁO: Có{' '}
-                  {
-                    mySpecialPartsOrders.filter(
-                      (o) => (o.special_parts_status || o.specialPartsStatus) === 'pending'
-                    ).length
-                  }{' '}
-                  đơn đang chờ Quầy mua linh kiện đặc biệt bên ngoài!
+                  CẢNH BÁO: Có {specialPartsPendingCount} đơn đang chờ Quầy mua linh kiện đặc biệt bên ngoài!
                 </b>
                 <span className="text-xs text-red-700">
                   Bấm vào đây để chuyển ngay sang tab Linh kiện đặc biệt và theo dõi tiến độ mua hàng.
@@ -473,7 +476,7 @@ export default function TechnicianQueuePage() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
           <StatCard
             label="Đơn đang phụ trách"
-            value={String(myActiveOrders.length).padStart(2, '0')}
+            value={String(myActiveCount).padStart(2, '0')}
             icon="wrench"
             foot="Trong ca hiện tại"
             onClick={() => setActiveTab('my_orders')}
@@ -486,7 +489,7 @@ export default function TechnicianQueuePage() {
 
           <StatCard
             label="Đơn chờ nhận"
-            value={String(availableOrders.length).padStart(2, '0')}
+            value={String(availableCount).padStart(2, '0')}
             icon="plus"
             foot="Có phiếu CSKH kèm theo"
             onClick={() => setActiveTab('available')}
@@ -518,7 +521,7 @@ export default function TechnicianQueuePage() {
                 ? 'Đã sửa xong (3 ngày)'
                 : 'Đã sửa xong (7 ngày)'
             }
-            value={String(myCompletedTodayOrders.length).padStart(2, '0')}
+            value={String(completedCount).padStart(2, '0')}
             icon="check"
             foot="Sẵn sàng bàn giao CSKH"
             onClick={() => setActiveTab('completed')}
@@ -531,7 +534,7 @@ export default function TechnicianQueuePage() {
         </div>
 
         {/* Date Filter Pills (Technician Scope: Đúng 2 nút - Hôm nay & 3 ngày qua) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#e5ece8] rounded-[10px] p-2.5 px-3.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#e5ece8] rounded-[10px] p-2.5 px-3.5 shadow-sm">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-[#5c6e64] uppercase tracking-wider flex items-center gap-1.5">
               <span>Phạm vi ca:</span>
@@ -543,7 +546,7 @@ export default function TechnicianQueuePage() {
                 onClick={() => setDateFilter('today')}
                 className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   dateFilter === 'today'
-                    ? 'bg-[#176b51] text-white shadow-xs'
+                    ? 'bg-[#176b51] text-white shadow-card'
                     : 'bg-[#f4f7f5] text-[#556960] hover:bg-[#eaf0ec]'
                 }`}
               >
@@ -555,7 +558,7 @@ export default function TechnicianQueuePage() {
                 onClick={() => setDateFilter('3_days')}
                 className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   dateFilter === '3_days'
-                    ? 'bg-[#176b51] text-white shadow-xs'
+                    ? 'bg-[#176b51] text-white shadow-card'
                     : 'bg-[#f4f7f5] text-[#556960] hover:bg-[#eaf0ec]'
                 }`}
               >
@@ -567,7 +570,7 @@ export default function TechnicianQueuePage() {
                 onClick={() => setDateFilter('7_days')}
                 className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   dateFilter === '7_days'
-                    ? 'bg-[#176b51] text-white shadow-xs'
+                    ? 'bg-[#176b51] text-white shadow-card'
                     : 'bg-[#f4f7f5] text-[#556960] hover:bg-[#eaf0ec]'
                 }`}
               >
@@ -578,7 +581,7 @@ export default function TechnicianQueuePage() {
           <div className="text-[11px] text-[#6b7d74] flex items-center gap-1.5">
             {dateFilter === 'today' ? (
               <span className="text-[#176b51] bg-[#eaf4ef] px-2 py-0.5 rounded font-medium flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#176b51] animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#176b51] shrink-0" />
                 Đơn ca hôm nay & các đơn dở dang tồn lại
               </span>
             ) : dateFilter === '3_days' ? (
@@ -602,7 +605,7 @@ export default function TechnicianQueuePage() {
             onClick={() => setActiveTab('my_orders')}
             className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'my_orders'
-                ? 'bg-[#176b51] text-white shadow-xs'
+                ? 'bg-[#176b51] text-white shadow-card'
                 : 'bg-white text-[#52635a] hover:bg-[#f0f4f2] border border-[#e5ece8]'
             }`}
           >
@@ -614,7 +617,7 @@ export default function TechnicianQueuePage() {
                   : 'bg-[#eaf4ef] text-[#176b51]'
               }`}
             >
-              {myActiveOrders.length}
+              {myActiveCount}
             </span>
           </button>
 
@@ -623,7 +626,7 @@ export default function TechnicianQueuePage() {
             onClick={() => setActiveTab('available')}
             className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'available'
-                ? 'bg-[#176b51] text-white shadow-xs'
+                ? 'bg-[#176b51] text-white shadow-card'
                 : 'bg-white text-[#52635a] hover:bg-[#f0f4f2] border border-[#e5ece8]'
             }`}
           >
@@ -635,7 +638,7 @@ export default function TechnicianQueuePage() {
                   : 'bg-[#eaf4ef] text-[#176b51]'
               }`}
             >
-              {availableOrders.length}
+              {availableCount}
             </span>
           </button>
 
@@ -644,7 +647,7 @@ export default function TechnicianQueuePage() {
             onClick={() => setActiveTab('completed')}
             className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'completed'
-                ? 'bg-[#176b51] text-white shadow-xs'
+                ? 'bg-[#176b51] text-white shadow-card'
                 : 'bg-white text-[#52635a] hover:bg-[#f0f4f2] border border-[#e5ece8]'
             }`}
           >
@@ -662,7 +665,7 @@ export default function TechnicianQueuePage() {
                   : 'bg-[#eaf4ef] text-[#176b51]'
               }`}
             >
-              {myCompletedTodayOrders.length}
+              {completedCount}
             </span>
           </button>
 
@@ -675,7 +678,7 @@ export default function TechnicianQueuePage() {
             }}
             className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'special_parts'
-                ? 'bg-[#176b51] text-white shadow-xs'
+                ? 'bg-[#176b51] text-white shadow-card'
                 : 'bg-white text-[#52635a] hover:bg-[#f0f4f2] border border-[#e5ece8]'
             }`}
           >
@@ -688,13 +691,13 @@ export default function TechnicianQueuePage() {
                   : 'bg-red-100 text-red-700 border border-red-300 font-bold'
               }`}
             >
-              {mySpecialPartsOrders.length}
+              {specialPartsCount}
             </span>
           </button>
         </div>
 
         {/* Search FilterBar for Technician Workspace */}
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-3.5 shadow-2xs">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-3.5 shadow-sm">
           <FilterBar
             searchValue={search}
             onSearchChange={(val) => {
@@ -707,7 +710,7 @@ export default function TechnicianQueuePage() {
 
         {/* Tab Content 1: ĐƠN CỦA TÔI */}
         {activeTab === 'my_orders' && (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-xs">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-card">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="font-heading font-bold text-base text-[#1c302b] m-0">
@@ -734,7 +737,7 @@ export default function TechnicianQueuePage() {
                   return (
                     <article
                       key={order.id}
-                      className={`bg-white border rounded-[12px] p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all cursor-pointer group ${
+                      className={`bg-white border rounded-[12px] p-5 flex flex-col justify-between shadow-sm hover:shadow-card transition-all cursor-pointer group ${
                         isSpecialPartsPending
                           ? 'border-red-400 ring-1 ring-red-400/20 bg-red-50/10'
                           : 'border-[#e5ece8] hover:border-[#176b51]'
@@ -750,7 +753,7 @@ export default function TechnicianQueuePage() {
                             {(order.order_type === 'warranty' || order.orderType === 'warranty') && (
                               <span
                                 data-testid="warranty-badge"
-                                className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-xs"
+                                className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-card"
                               >
                                 BẢO HÀNH
                               </span>
@@ -801,7 +804,7 @@ export default function TechnicianQueuePage() {
                         {isSpecialPartsPending && (
                           <div
                             data-testid={`card-special-parts-pending-${order.id}`}
-                            className="bg-red-50 text-red-700 border border-red-300 font-bold rounded-[8px] p-2 text-xs flex items-center gap-1.5 shadow-2xs"
+                            className="bg-red-50 text-red-700 border border-red-300 font-bold rounded-[8px] p-2 text-xs flex items-center gap-1.5 shadow-sm"
                           >
                             <Icon name="bell" size={13} className="text-red-600 flex-none" />
                             <span className="truncate">Cần mua ngoài: {order.special_parts_needed || order.specialPartsNeeded}</span>
@@ -885,7 +888,7 @@ export default function TechnicianQueuePage() {
                               size="sm"
                               icon="check"
                               onClick={() => handleOpenDetailModal(order)}
-                              className="flex-1 font-bold text-xs bg-[#176b51] hover:bg-[#125848] text-white shadow-xs cursor-pointer"
+                              className="flex-1 font-bold text-xs bg-[#176b51] hover:bg-[#125848] text-white shadow-card cursor-pointer"
                             >
                               Hoàn tất
                             </Button>
@@ -906,7 +909,7 @@ export default function TechnicianQueuePage() {
                               size="sm"
                               icon="check"
                               onClick={() => handleOpenDetailModal(order)}
-                              className="flex-1 font-bold text-xs bg-[#176b51] hover:bg-[#125848] text-white shadow-xs cursor-pointer"
+                              className="flex-1 font-bold text-xs bg-[#176b51] hover:bg-[#125848] text-white shadow-card cursor-pointer"
                             >
                               Hoàn tất sửa chữa
                             </Button>
@@ -959,13 +962,10 @@ export default function TechnicianQueuePage() {
 
         {/* Tab Content 2: ĐƠN CHỜ NHẬN (LIVE DISPATCH) */}
         {activeTab === 'available' && (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-xs">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-card">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
-                <span className="relative flex h-3 w-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#176b51] opacity-75" />
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-[#176b51]" />
-                </span>
+                <span className="inline-flex rounded-full h-2.5 w-2.5 bg-[#176b51] shrink-0" />
                 <div>
                   <h2 className="font-heading font-bold text-base text-[#1c302b] m-0 flex items-center gap-2">
                     Hàng đợi máy mới cần nhận (Live Dispatch)
@@ -986,7 +986,7 @@ export default function TechnicianQueuePage() {
                 {paginatedAvailableOrders.map((order) => (
                   <article
                     key={order.id}
-                    className="bg-white border-2 border-[#176b51]/20 hover:border-[#176b51] rounded-[12px] p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all"
+                    className="bg-white border-2 border-[#176b51]/20 hover:border-[#176b51] rounded-[12px] p-5 flex flex-col justify-between shadow-sm hover:shadow-card transition-all"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
@@ -997,7 +997,7 @@ export default function TechnicianQueuePage() {
                           {(order.order_type === 'warranty' || order.orderType === 'warranty') && (
                             <span
                               data-testid="warranty-badge"
-                              className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-xs"
+                              className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-card"
                             >
                               BẢO HÀNH
                             </span>
@@ -1065,7 +1065,7 @@ export default function TechnicianQueuePage() {
                         size="md"
                         disabled={isSubmitting}
                         onClick={() => handleGrabOrder(order)}
-                        className="flex-1 h-10 font-bold text-sm bg-[#176b51] hover:bg-[#125848] text-white shadow-xs cursor-pointer active:scale-[0.98] transition-transform"
+                        className="flex-1 h-10 font-bold text-sm bg-[#176b51] hover:bg-[#125848] text-white shadow-card cursor-pointer active:scale-[0.98] transition-transform"
                       >
                         Nhận máy ngay
                       </Button>
@@ -1104,7 +1104,7 @@ export default function TechnicianQueuePage() {
 
         {/* Tab Content 3: ĐÃ SỬA XONG HÔM NAY */}
         {activeTab === 'completed' && (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-xs">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-card">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="font-heading font-bold text-base text-[#1c302b] m-0">
@@ -1125,7 +1125,7 @@ export default function TechnicianQueuePage() {
                 {paginatedCompletedOrders.map((order) => (
                   <article
                     key={order.id}
-                    className="bg-white border border-[#e5ece8] rounded-[12px] p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all"
+                    className="bg-white border border-[#e5ece8] rounded-[12px] p-5 flex flex-col justify-between shadow-sm hover:shadow-card transition-all"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
@@ -1136,7 +1136,7 @@ export default function TechnicianQueuePage() {
                           {(order.order_type === 'warranty' || order.orderType === 'warranty') && (
                             <span
                               data-testid="warranty-badge"
-                              className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-xs"
+                              className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-card"
                             >
                               BẢO HÀNH
                             </span>
@@ -1223,7 +1223,7 @@ export default function TechnicianQueuePage() {
 
         {/* Tab Content 4: LINH KIỆN ĐẶC BIỆT */}
         {activeTab === 'special_parts' && (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-xs">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-5 sm:p-6 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="font-heading font-bold text-base text-[#1c302b] m-0 flex items-center gap-2">
@@ -1243,7 +1243,7 @@ export default function TechnicianQueuePage() {
                     setSpecialPartsOrderTarget(null);
                     setSpecialPartsModalOpen(true);
                   }}
-                  className="bg-[#176b51] hover:bg-[#125848] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs"
+                  className="bg-[#176b51] hover:bg-[#125848] text-white font-bold text-xs flex items-center gap-1.5 shadow-card"
                 >
                   <Icon name="plus" size={14} />
                   <span>+ Thêm yêu cầu mua ngoài</span>
@@ -1262,7 +1262,7 @@ export default function TechnicianQueuePage() {
                   return (
                     <article
                       key={order.id}
-                      className={`bg-white border rounded-[12px] p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all cursor-pointer group ${
+                      className={`bg-white border rounded-[12px] p-5 flex flex-col justify-between shadow-sm hover:shadow-card transition-all cursor-pointer group ${
                         isPurchased ? 'border-[#a7d9c0] hover:border-[#176b51]' : 'border-red-400 ring-1 ring-red-400/20 bg-red-50/10 hover:border-red-500'
                       }`}
                       onClick={() => handleOpenDetailModal(order)}
@@ -1276,7 +1276,7 @@ export default function TechnicianQueuePage() {
                             {(order.order_type === 'warranty' || order.orderType === 'warranty') && (
                               <span
                                 data-testid="warranty-badge"
-                                className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-xs"
+                                className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-card"
                               >
                                 BẢO HÀNH
                               </span>
@@ -1294,7 +1294,7 @@ export default function TechnicianQueuePage() {
                             ) : (
                               <span
                                 data-testid={`tech-pending-badge-${order.id}`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[20px] text-[10px] font-bold text-red-700 bg-red-50 border border-red-300 shadow-2xs"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[20px] text-[10px] font-bold text-red-700 bg-red-50 border border-red-300 shadow-sm"
                               >
                                 <Icon name="bell" size={12} className="text-red-600" />
                                 Đang chờ Quầy mua
@@ -1430,25 +1430,29 @@ export default function TechnicianQueuePage() {
       </div>
 
       {/* Technician Inspection & Completion Modal */}
-      <TechOrderDetailModal
-        isOpen={detailModalOpen}
-        onClose={() => {
-          setDetailModalOpen(false);
-          setSelectedOrder(null);
-        }}
-        order={selectedOrder}
-        currentUser={currentUser}
-        invalidateOrders={invalidateOrders}
-        updateOrder={updateOrder}
-        onCompleteSuccess={(updated) => {
-          if (updateOrder) updateOrder(updated);
-          setActiveTab('completed');
-        }}
-        onGrabSuccess={(claimed) => {
-          if (updateOrder) updateOrder(claimed);
-          setActiveTab('my_orders');
-        }}
-      />
+      {detailModalOpen && activeSelectedOrder && (
+        <TechOrderDetailModal
+          isOpen={detailModalOpen}
+          onClose={() => {
+            setDetailModalOpen(false);
+            setSelectedOrder(null);
+          }}
+          order={activeSelectedOrder}
+          currentUser={currentUser}
+          invalidateOrders={invalidateOrders}
+          updateOrder={updateOrder}
+          onCompleteSuccess={(updated) => {
+            if (updateOrder) updateOrder(updated);
+            refetch();
+            setActiveTab('completed');
+          }}
+          onGrabSuccess={(claimed) => {
+            if (updateOrder) updateOrder(claimed);
+            refetch();
+            setActiveTab('my_orders');
+          }}
+        />
+      )}
 
       {/* Handover & Reassignment Modal */}
       {handoverModalOpen && (
@@ -1474,25 +1478,27 @@ export default function TechnicianQueuePage() {
       )}
 
       {/* Special Parts Request Modal */}
-      <SpecialPartsRequestModal
-        isOpen={specialPartsModalOpen}
-        onClose={() => {
-          setSpecialPartsModalOpen(false);
-          setSpecialPartsOrderTarget(null);
-        }}
-        orders={myActiveOrders}
-        preselectedOrder={specialPartsOrderTarget}
-        invalidateOrders={async () => {
-          if (invalidateOrders) await invalidateOrders();
-          refetch();
-        }}
-        updateOrder={updateOrder}
-        onSuccess={(updated) => {
-          if (updateOrder) updateOrder(updated);
-          refetch();
-          setActiveTab('special_parts');
-        }}
-      />
+      {specialPartsModalOpen && (
+        <SpecialPartsRequestModal
+          isOpen={specialPartsModalOpen}
+          onClose={() => {
+            setSpecialPartsModalOpen(false);
+            setSpecialPartsOrderTarget(null);
+          }}
+          orders={myActiveOrders}
+          preselectedOrder={specialPartsOrderTarget}
+          invalidateOrders={async () => {
+            if (invalidateOrders) await invalidateOrders();
+            refetch();
+          }}
+          updateOrder={updateOrder}
+          onSuccess={(updated) => {
+            if (updateOrder) updateOrder(updated);
+            refetch();
+            setActiveTab('special_parts');
+          }}
+        />
+      )}
     </AppShell>
   );
 }

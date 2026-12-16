@@ -26,5 +26,14 @@ class DatabaseSeeder extends Seeder
             MigrateExistingDataToMasterTenantSeeder::class,
             SubscriptionPlanSeeder::class,
         ]);
+
+        if (app()->environment(['local', 'testing'])) {
+            $this->call([
+                SupplierAndGoodsReceiptSeeder::class,
+                WorkShiftAndCashSeeder::class,
+                ShipmentSeeder::class,
+                SystemSettingSeeder::class,
+            ]);
+        }
     }
 }

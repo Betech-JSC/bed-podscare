@@ -134,7 +134,7 @@ test('OpenSpec: tech-parts-request-and-admin-resume Test Suite', async (t) => {
     );
   });
 
-  await t.test('Task 5.2 & 5.3: FSM Workflow cho phép vai trò CSKH tiếp tục sửa chữa khi chờ linh kiện', () => {
+  await t.test('Task 5.2 & 5.3: FSM Workflow cho phép vai trò CSKH tiếp tục sửa chữa khi chờ linh kiện', async () => {
     assert.ok(fs.existsSync(fsmPath), 'fsm.ts phải tồn tại');
     const fsmContent = fs.readFileSync(fsmPath, 'utf-8');
 
@@ -142,9 +142,12 @@ test('OpenSpec: tech-parts-request-and-admin-resume Test Suite', async (t) => {
       fsmContent.includes("waiting_parts") && fsmContent.includes("targetStatus: 'in_repair'"),
       'FSM_QUICK_ACTIONS.waiting_parts phải cho phép chuyển sang in_repair'
     );
+
+    const { getQuickActionsForStatus } = await import('../app/repairs/fsm.ts');
+    const cskhActions = getQuickActionsForStatus('waiting_parts', 'cskh');
     assert.ok(
-      fsmContent.includes("normalized === 'waiting_parts'") && fsmContent.includes("userRole === 'cskh'"),
-      'getQuickActionsForStatus phải cho phép vai trò cskh kích hoạt mở lại đơn waiting_parts'
+      cskhActions.some((action) => action.targetStatus === 'in_repair'),
+      'getQuickActionsForStatus phải cho phép vai trò cskh kích hoạt mở lại đơn waiting_parts sang in_repair'
     );
   });
 });

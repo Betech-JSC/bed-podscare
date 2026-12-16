@@ -60,6 +60,7 @@ export interface AdminDashboardViewProps {
   reconciliation: any;
   branchOrders: RepairOrder[];
   unfinishedTechOrders: RepairOrder[];
+  unfinishedTechOrdersTotal?: number;
   onExportReport: () => void;
   onOpenWarrantyIntake: () => void;
   onOpenRegularIntake: () => void;
@@ -117,6 +118,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   reconciliation,
   branchOrders,
   unfinishedTechOrders,
+  unfinishedTechOrdersTotal,
   onExportReport,
   onOpenWarrantyIntake,
   onOpenRegularIntake,
@@ -225,21 +227,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Heading */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
           <div className="text-xs font-bold text-[#81908a] uppercase tracking-[1.05px] mb-1">
             FIXO · TỔNG QUAN
           </div>
           <h1 className="font-heading font-bold text-2xl md:text-3xl text-[#17231f] m-0">
             Chào buổi sáng, {currentUser?.name || 'Nhân viên'}
           </h1>
-          <p className="text-sm text-[#81908a] mt-1 mb-0">
-            Đây là tình hình vận hành FIXO hôm nay tại {branch || currentUser?.branch}.
+          <p className="text-xs sm:text-sm text-[#81908a] mt-1 mb-0">
+            Tình hình vận hành FIXO hôm nay tại {branch || currentUser?.branch}.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto flex-none">
           {role === 'admin' && (
             <Button
               variant="secondary"
@@ -247,6 +249,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               icon="download"
               data-testid="admin-export-excel-btn"
               onClick={onExportReport}
+              className="whitespace-nowrap flex-1 sm:flex-none px-3 text-xs sm:text-sm"
             >
               Xuất báo cáo
             </Button>
@@ -257,11 +260,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             icon="shield"
             data-testid="admin-warranty-intake-btn"
             onClick={onOpenWarrantyIntake}
-            className="bg-[#e9f4ef] text-[#176b51] border-[#cde4d8] hover:bg-[#d8ede1] font-bold"
+            className="whitespace-nowrap flex-1 sm:flex-none px-3 text-xs sm:text-sm bg-[#e9f4ef] text-[#176b51] border-[#cde4d8] hover:bg-[#d8ede1] font-bold"
           >
             Tiếp nhận bảo hành
           </Button>
-          <Button variant="primary" size="md" icon="plus" onClick={onOpenRegularIntake}>
+          <Button
+            variant="primary"
+            size="md"
+            icon="plus"
+            onClick={onOpenRegularIntake}
+            className="whitespace-nowrap w-full sm:w-auto px-3.5 text-xs sm:text-sm"
+          >
             Tạo đơn mới
           </Button>
         </div>
@@ -279,44 +288,48 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       )}
 
       {/* Thanh điều khiển chọn ngày / khoảng thời gian tra cứu */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-[12px] border border-[#e9eeeb] p-3.5 sm:px-5 sm:py-3.5 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs font-bold text-[#17231f] flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-white rounded-[12px] border border-[#e9eeeb] p-3.5 sm:px-5 sm:py-3.5 shadow-card">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full xl:w-auto">
+          <span className="text-xs font-bold text-[#17231f] flex items-center gap-1.5 whitespace-nowrap">
             <span className="w-2 h-2 rounded-full bg-[#176b51]" />
             {role === 'admin' ? 'Tra cứu doanh thu theo ngày:' : 'Tra cứu tiến độ theo ngày:'}
           </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-[#f6f8f6] border border-[#e9eeeb] rounded-[8px] px-2.5 py-1">
-              <span className="text-[11px] font-semibold text-[#81908a]">Từ ngày</span>
-              <input
-                type="date"
-                data-testid="dashboard-from-date-input"
-                value={fromDate || selectedDate}
-                onChange={(e) => {
-                  const nextFrom = e.target.value;
-                  if (onDateRangeChange) {
-                    onDateRangeChange(nextFrom, toDate || selectedDate || nextFrom);
-                  } else {
-                    setSelectedDate(nextFrom);
-                  }
-                }}
-                className="text-xs bg-transparent text-[#17231f] outline-none cursor-pointer font-medium"
-              />
-              <span className="text-[11px] font-semibold text-[#81908a] px-0.5">Đến ngày</span>
-              <input
-                type="date"
-                data-testid="dashboard-to-date-input"
-                value={toDate || selectedDate}
-                onChange={(e) => {
-                  const nextTo = e.target.value;
-                  if (onDateRangeChange) {
-                    onDateRangeChange(fromDate || selectedDate || nextTo, nextTo);
-                  } else {
-                    setSelectedDate(nextTo);
-                  }
-                }}
-                className="text-xs bg-transparent text-[#17231f] outline-none cursor-pointer font-medium"
-              />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-[#f6f8f6] border border-[#e9eeeb] rounded-[8px] px-2.5 py-1.5 w-full sm:w-auto">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-[#81908a] whitespace-nowrap">Từ ngày</span>
+                <input
+                  type="date"
+                  data-testid="dashboard-from-date-input"
+                  value={fromDate || selectedDate}
+                  onChange={(e) => {
+                    const nextFrom = e.target.value;
+                    if (onDateRangeChange) {
+                      onDateRangeChange(nextFrom, toDate || selectedDate || nextFrom);
+                    } else {
+                      setSelectedDate(nextFrom);
+                    }
+                  }}
+                  className="text-xs bg-transparent text-[#17231f] outline-none cursor-pointer font-medium"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-[#81908a] whitespace-nowrap">Đến ngày</span>
+                <input
+                  type="date"
+                  data-testid="dashboard-to-date-input"
+                  value={toDate || selectedDate}
+                  onChange={(e) => {
+                    const nextTo = e.target.value;
+                    if (onDateRangeChange) {
+                      onDateRangeChange(fromDate || selectedDate || nextTo, nextTo);
+                    } else {
+                      setSelectedDate(nextTo);
+                    }
+                  }}
+                  className="text-xs bg-transparent text-[#17231f] outline-none cursor-pointer font-medium"
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -332,7 +345,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 }}
                 className={`text-xs px-3 py-1.5 rounded-[8px] transition-all cursor-pointer ${
                   activePreset === 'today' && (fromDate || selectedDate) === todayStr && (toDate || selectedDate) === todayStr
-                    ? 'bg-[#176b58] text-white font-bold shadow-xs'
+                    ? 'bg-[#176b58] text-white font-bold shadow-card'
                     : 'bg-white text-[#4a5c54] border border-[#d8e2dc] hover:bg-[#f0f4f2]'
                 }`}
               >
@@ -350,7 +363,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 }}
                 className={`text-xs px-3 py-1.5 rounded-[8px] transition-all cursor-pointer ${
                   activePreset === 'yesterday' && (fromDate || selectedDate) === yesterdayStr && (toDate || selectedDate) === yesterdayStr
-                    ? 'bg-[#176b58] text-white font-bold shadow-xs'
+                    ? 'bg-[#176b58] text-white font-bold shadow-card'
                     : 'bg-white text-[#4a5c54] border border-[#d8e2dc] hover:bg-[#f0f4f2]'
                 }`}
               >
@@ -367,7 +380,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 }}
                 className={`text-xs px-3 py-1.5 rounded-[8px] transition-all cursor-pointer ${
                   activePreset === '7_days' && period === '7_days'
-                    ? 'bg-[#176b58] text-white font-bold shadow-xs'
+                    ? 'bg-[#176b58] text-white font-bold shadow-card'
                     : 'bg-white text-[#4a5c54] border border-[#d8e2dc] hover:bg-[#f0f4f2]'
                 }`}
               >
@@ -384,7 +397,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 }}
                 className={`text-xs px-3 py-1.5 rounded-[8px] transition-all cursor-pointer ${
                   activePreset === '30_days' && period === '30_days'
-                    ? 'bg-[#176b58] text-white font-bold shadow-xs'
+                    ? 'bg-[#176b58] text-white font-bold shadow-card'
                     : 'bg-white text-[#4a5c54] border border-[#d8e2dc] hover:bg-[#f0f4f2]'
                 }`}
               >
@@ -427,7 +440,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             data-testid="admin-card-monthly-total"
             onClick={() => onOpenDrilldownModal('month', 'all')}
-            className="bg-white border border-[#cde4d8] rounded-[12px] p-4 min-h-[124px] shadow-xs hover:border-[#176b51] hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group"
+            className="bg-white border border-[#cde4d8] rounded-[12px] p-4 min-h-[124px] shadow-card hover:border-[#176b51] hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group"
           >
             <div className="flex items-center justify-between text-[#176b51] text-sm font-semibold w-full">
               <span>Tổng tháng</span>
@@ -450,15 +463,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               {isKpiLoading ? (
                 <span className="h-4 w-full rounded-[4px] bg-[#f6f8f6] animate-pulse" />
               ) : (
-                <div className="min-w-0">
-                  <div>
-                    Thực thu: {formatVND(monthlyCollectedAmount)} · {monthlyCompletedCount} đơn hoàn tất · Chờ thu: {formatVND(monthlyUncollectedAmount)} ({monthlyUncollectedCount} đơn chờ lấy) ({selectedMonthLabel})
+                <div className="min-w-0 leading-snug">
+                  <div className="truncate">
+                    Thực thu: <span className="font-mono tabular-nums">{formatVND(monthlyCollectedAmount)}</span>
                   </div>
-                  {(kpiData?.monthly_in_workshop_orders_count !== undefined && kpiData.monthly_in_workshop_orders_count > 0) && (
-                    <div className="text-[11px] text-[#176b51]/80 font-normal mt-0.5">
-                      ({kpiData?.monthly_ready_for_pickup_orders_count ?? monthlyUncollectedCount} chờ lấy · {kpiData.monthly_in_workshop_orders_count} đang sửa)
-                    </div>
-                  )}
+                  <div className="text-[11px] text-[#54645d] font-medium mt-0.5 truncate">
+                    {monthlyCompletedCount} đơn hoàn tất · {selectedMonthLabel}
+                  </div>
+                  <span className="sr-only">
+                    Thực thu: {formatVND(monthlyCollectedAmount)} · {monthlyCompletedCount} đơn hoàn tất · Chờ thu: {formatVND(monthlyUncollectedAmount)} ({monthlyUncollectedCount} đơn chờ lấy) ({selectedMonthLabel})
+                  </span>
                 </div>
               )}
               <Icon name="arrow" size={12} className="text-[#176b51] flex-none" />
@@ -470,7 +484,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             data-testid="admin-card-monthly-uncollected"
             onClick={() => onOpenDrilldownModal('month', 'uncollected')}
-            className={`border rounded-[12px] p-4 min-h-[124px] shadow-xs hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group ${
+            className={`border rounded-[12px] p-4 min-h-[124px] shadow-card hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group ${
               !isKpiLoading && monthlyUncollectedAmount > 0
                 ? 'bg-[#faf1df] border-[#f2deba] hover:border-[#b77a21]'
                 : 'bg-white border-[#e9eeeb] hover:border-[#176b51]'
@@ -534,7 +548,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             data-testid="admin-card-daily-total"
             onClick={() => onOpenDrilldownModal('day', 'all')}
-            className="bg-white border border-[#cde4d8] rounded-[12px] p-4 min-h-[124px] shadow-xs hover:border-[#176b51] hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group"
+            className="bg-white border border-[#cde4d8] rounded-[12px] p-4 min-h-[124px] shadow-card hover:border-[#176b51] hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group"
           >
             <div className="flex items-center justify-between text-[#176b51] text-sm font-semibold w-full">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -562,15 +576,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               {isKpiLoading ? (
                 <span className="h-4 w-full rounded-[4px] bg-[#f6f8f6] animate-pulse" />
               ) : (
-                <div className="min-w-0">
-                  <div>
-                    Thực thu: {formatVND(selectedDateCollectedAmount)} · {selectedDateCompletedCount} đơn hoàn tất · Chờ thu: {formatVND(selectedDateUncollectedAmount)} ({selectedDateUncollectedCount} đơn chờ lấy)
+                <div className="min-w-0 leading-snug">
+                  <div className="truncate">
+                    Thực thu: <span className="font-mono tabular-nums">{formatVND(selectedDateCollectedAmount)}</span>
                   </div>
-                  {(kpiData?.selected_date_in_workshop_orders_count !== undefined && kpiData.selected_date_in_workshop_orders_count > 0) && (
-                    <div className="text-[11px] text-[#176b51]/80 font-normal mt-0.5">
-                      ({kpiData?.selected_date_ready_for_pickup_orders_count ?? selectedDateUncollectedCount} chờ lấy · {kpiData.selected_date_in_workshop_orders_count} đang sửa)
-                    </div>
-                  )}
+                  <div className="text-[11px] text-[#54645d] font-medium mt-0.5 truncate">
+                    {selectedDateCompletedCount} đơn hoàn tất
+                  </div>
+                  <span className="sr-only">
+                    Thực thu: {formatVND(selectedDateCollectedAmount)} · {selectedDateCompletedCount} đơn hoàn tất · Chờ thu: {formatVND(selectedDateUncollectedAmount)} ({selectedDateUncollectedCount} đơn chờ lấy)
+                  </span>
                 </div>
               )}
               <Icon name="arrow" size={12} className="text-[#176b51] flex-none" />
@@ -582,7 +597,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             data-testid="admin-card-daily-uncollected"
             onClick={() => onOpenDrilldownModal('day', 'uncollected')}
-            className={`border rounded-[12px] p-4 min-h-[124px] shadow-xs hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group ${
+            className={`border rounded-[12px] p-4 min-h-[124px] shadow-card hover:-translate-y-0.5 text-left flex flex-col justify-between transition-all cursor-pointer group ${
               !isKpiLoading && selectedDateUncollectedAmount > 0
                 ? 'bg-[#faf1df] border-[#f2deba] hover:border-[#b77a21]'
                 : 'bg-white border-[#e9eeeb] hover:border-[#176b51]'
@@ -655,7 +670,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <div
                 key={item.label}
                 data-testid="kpi-card-loading-skeleton"
-                className="bg-white border border-[#e9eeeb] rounded-[10px] p-4 min-h-[115px] shadow-xs flex flex-col justify-between"
+                className="bg-white border border-[#e9eeeb] rounded-[10px] p-4 min-h-[115px] shadow-card flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between text-[#81908a] text-sm font-medium w-full">
                   <span>{item.label}</span>
@@ -724,13 +739,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
       )}
 
-      {/* KHU VỰC B: CHỈ SỐ ĐIỀU HÀNH VẬN HÀNH */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
+      {/* Chỉ số điều hành vận hành */}
+      <section aria-label="CHỈ SỐ ĐIỀU HÀNH CA LÀM VIỆC (OPERATIONAL METRICS)" className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#176b51]" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#81908a] m-0">
-              CHỈ SỐ ĐIỀU HÀNH CA LÀM VIỆC (OPERATIONAL METRICS)
+              CHỈ SỐ ĐIỀU HÀNH
             </h3>
           </div>
           <span className="text-[11px] text-[#81908a]">
@@ -746,7 +761,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 ? onNavigate('/repairs?status=open&date_filter=all')
                 : onNavigate('/repairs')
             }
-            className="bg-white border border-[#e9eeeb] rounded-[12px] p-4 shadow-xs hover:border-[#cde4d8] hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
+            className="bg-white border border-[#e9eeeb] rounded-[12px] p-4 shadow-card hover:border-[#cde4d8] hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
           >
             <div className="flex items-center justify-between text-sm font-medium text-[#81908a]">
               <span>Đơn đang mở</span>
@@ -782,7 +797,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 ? onNavigate('/repairs?status=waiting_pickup&date_filter=all')
                 : onNavigate('/repairs?status=waiting_pickup')
             }
-            className="bg-white border border-[#e9eeeb] rounded-[12px] p-4 shadow-xs hover:border-[#cde4d8] hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
+            className="bg-white border border-[#e9eeeb] rounded-[12px] p-4 shadow-card hover:border-[#cde4d8] hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
           >
             <div className="flex items-center justify-between text-sm font-medium text-[#81908a]">
               <span>Chờ khách nhận</span>
@@ -816,7 +831,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 ? onNavigate('/repairs?status=waiting_parts&date_filter=all')
                 : onNavigate('/repairs?status=waiting_parts')
             }
-            className="bg-white border border-[#e9eeeb] rounded-[12px] p-4 shadow-xs hover:border-[#f2deba] hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
+            className="bg-white border border-[#e9eeeb] rounded-[12px] p-4 shadow-card hover:border-[#f2deba] hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
           >
             <div className="flex items-center justify-between text-sm font-medium text-[#81908a]">
               <span>Chờ linh kiện</span>
@@ -850,7 +865,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 ? onNavigate('/repairs?filter=overdue&date_filter=all')
                 : onNavigate('/repairs?filter=overdue')
             }
-            className={`border rounded-[12px] p-4 shadow-xs transition-all cursor-pointer flex flex-col justify-between ${
+            className={`border rounded-[12px] p-4 shadow-card transition-all cursor-pointer flex flex-col justify-between ${
               !isKpiLoading && (kpiData?.period_operational_summary?.overdue_orders ?? kpiData?.operational_summary?.overdue_orders ?? 0) > 0
                 ? 'bg-[#fbeaea] border-[#f5c2c2] hover:border-[#bc5b52]'
                 : 'bg-white border-[#e9eeeb] hover:border-[#cde4d8]'
@@ -917,9 +932,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* KHU VỰC C: TRUNG TÂM HÀNH ĐỘNG */}
+      {/* Trung tâm tác nghiệp */}
       <ActionableTasksCenter
         actionableTasks={kpiData?.actionable_tasks}
         isLoading={isKpiLoading}
@@ -932,7 +947,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       {role === 'admin' ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Chart */}
-          <div className="lg:col-span-2 bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
+          <div className="lg:col-span-2 bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-card">
             <div className="flex items-center justify-between mb-2">
               <div>
                 <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
@@ -964,14 +979,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           {/* Workload */}
-          <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-card flex flex-col justify-between">
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
                   Đơn theo trạng thái
                 </h3>
                 <p className="text-xs text-[#81908a] mt-0.5 mb-0">
-                  Phân bổ {branchOrders.length} đơn trong hệ thống
+                  Phân bổ {Number(kpiData?.total_orders ?? (inspectingCount + waitingApprovalCount + repairingCount + readyCount + completedCount)) || branchOrders.length} đơn trong hệ thống
                 </p>
               </div>
               <Button variant="ghost" size="sm" icon="arrow" onClick={() => onNavigate('/repairs')} />
@@ -1004,20 +1019,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div className="flex justify-between text-xs mb-1">
                       <span className="font-medium text-[#17231f]">Đang kiểm tra</span>
                       <span className="text-[#81908a] font-mono">
-                        {String(Number(kpiData?.period_workload_by_status?.inspecting ?? inspectingCount)).padStart(2, '0')} đơn
+                        {String(Number(kpiData?.workload_by_status?.inspecting ?? inspectingCount)).padStart(2, '0')} đơn
                       </span>
                     </div>
                     <div className="h-2 bg-[#f6f8f6] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#176b51] rounded-full"
                         style={{
-                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.period_workload_by_status?.inspecting ?? inspectingCount) / activeOrdersTotal) * 100) : 0}%`,
+                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.workload_by_status?.inspecting ?? inspectingCount) / activeOrdersTotal) * 100) : 0}%`,
                         }}
                       />
                     </div>
                   </div>
                   <b className="text-xs text-right text-[#17231f] font-mono">
-                    {Number(kpiData?.period_workload_by_status?.inspecting ?? inspectingCount)}
+                    {Number(kpiData?.workload_by_status?.inspecting ?? inspectingCount)}
                   </b>
                 </div>
 
@@ -1030,20 +1045,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div className="flex justify-between text-xs mb-1">
                       <span className="font-medium text-[#17231f]">Chờ kỹ thuật nhận</span>
                       <span className="text-[#81908a] font-mono">
-                        {String(Number(kpiData?.period_workload_by_status?.waiting_approval ?? waitingApprovalCount)).padStart(2, '0')} đơn
+                        {String(Number(kpiData?.workload_by_status?.waiting_approval ?? waitingApprovalCount)).padStart(2, '0')} đơn
                       </span>
                     </div>
                     <div className="h-2 bg-[#f6f8f6] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#b77a21] rounded-full"
                         style={{
-                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.period_workload_by_status?.waiting_approval ?? waitingApprovalCount) / activeOrdersTotal) * 100) : 0}%`,
+                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.workload_by_status?.waiting_approval ?? waitingApprovalCount) / activeOrdersTotal) * 100) : 0}%`,
                         }}
                       />
                     </div>
                   </div>
                   <b className="text-xs text-right text-[#17231f] font-mono">
-                    {Number(kpiData?.period_workload_by_status?.waiting_approval ?? waitingApprovalCount)}
+                    {Number(kpiData?.workload_by_status?.waiting_approval ?? waitingApprovalCount)}
                   </b>
                 </div>
 
@@ -1056,20 +1071,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div className="flex justify-between text-xs mb-1">
                       <span className="font-medium text-[#17231f]">Đang sửa chữa</span>
                       <span className="text-[#81908a] font-mono">
-                        {String(Number(kpiData?.period_workload_by_status?.in_repair ?? repairingCount)).padStart(2, '0')} đơn
+                        {String(Number(kpiData?.workload_by_status?.in_repair ?? repairingCount)).padStart(2, '0')} đơn
                       </span>
                     </div>
                     <div className="h-2 bg-[#f6f8f6] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#4778a4] rounded-full"
                         style={{
-                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.period_workload_by_status?.in_repair ?? repairingCount) / activeOrdersTotal) * 100) : 0}%`,
+                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.workload_by_status?.in_repair ?? repairingCount) / activeOrdersTotal) * 100) : 0}%`,
                         }}
                       />
                     </div>
                   </div>
                   <b className="text-xs text-right text-[#17231f] font-mono">
-                    {Number(kpiData?.period_workload_by_status?.in_repair ?? repairingCount)}
+                    {Number(kpiData?.workload_by_status?.in_repair ?? repairingCount)}
                   </b>
                 </div>
 
@@ -1082,20 +1097,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div className="flex justify-between text-xs mb-1">
                       <span className="font-medium text-[#17231f]">Chờ linh kiện</span>
                       <span className="text-[#81908a] font-mono">
-                        {String(Number(kpiData?.period_workload_by_status?.waiting_parts ?? kpiData?.operational_summary?.waiting_parts_orders ?? 0)).padStart(2, '0')} đơn
+                        {String(Number(kpiData?.workload_by_status?.waiting_parts ?? kpiData?.operational_summary?.waiting_parts_orders ?? 0)).padStart(2, '0')} đơn
                       </span>
                     </div>
                     <div className="h-2 bg-[#f6f8f6] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#d97706] rounded-full"
                         style={{
-                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.period_workload_by_status?.waiting_parts ?? kpiData?.operational_summary?.waiting_parts_orders ?? 0) / activeOrdersTotal) * 100) : 0}%`,
+                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.workload_by_status?.waiting_parts ?? kpiData?.operational_summary?.waiting_parts_orders ?? 0) / activeOrdersTotal) * 100) : 0}%`,
                         }}
                       />
                     </div>
                   </div>
                   <b className="text-xs text-right text-[#17231f] font-mono">
-                    {Number(kpiData?.period_workload_by_status?.waiting_parts ?? kpiData?.operational_summary?.waiting_parts_orders ?? 0)}
+                    {Number(kpiData?.workload_by_status?.waiting_parts ?? kpiData?.operational_summary?.waiting_parts_orders ?? 0)}
                   </b>
                 </div>
 
@@ -1108,46 +1123,46 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div className="flex justify-between text-xs mb-1">
                       <span className="font-medium text-[#17231f]">Chờ QC</span>
                       <span className="text-[#81908a] font-mono">
-                        {String(Number(kpiData?.period_workload_by_status?.waiting_qc ?? kpiData?.operational_summary?.waiting_qc_count ?? 0)).padStart(2, '0')} đơn
+                        {String(Number(kpiData?.workload_by_status?.waiting_qc ?? kpiData?.operational_summary?.waiting_qc_count ?? 0)).padStart(2, '0')} đơn
                       </span>
                     </div>
                     <div className="h-2 bg-[#f6f8f6] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#356d8a] rounded-full"
                         style={{
-                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.period_workload_by_status?.waiting_qc ?? kpiData?.operational_summary?.waiting_qc_count ?? 0) / activeOrdersTotal) * 100) : 0}%`,
+                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.workload_by_status?.waiting_qc ?? kpiData?.operational_summary?.waiting_qc_count ?? 0) / activeOrdersTotal) * 100) : 0}%`,
                         }}
                       />
                     </div>
                   </div>
                   <b className="text-xs text-right text-[#17231f] font-mono">
-                    {Number(kpiData?.period_workload_by_status?.waiting_qc ?? kpiData?.operational_summary?.waiting_qc_count ?? 0)}
+                    {Number(kpiData?.workload_by_status?.waiting_qc ?? kpiData?.operational_summary?.waiting_qc_count ?? 0)}
                   </b>
                 </div>
 
-                {/* 6. Chờ QC / trả máy */}
+                {/* 6. Sẵn sàng trả */}
                 <div className="grid grid-cols-[30px_1fr_30px] gap-3 items-center">
                   <div className="w-[30px] h-[30px] rounded-[8px] bg-[#e9f4ef] text-[#176b51] grid place-items-center">
                     <Icon name="check" size={15} />
                   </div>
                   <div>
                     <div className="flex justify-between text-xs mb-1">
-                      <span className="font-medium text-[#17231f]">Chờ QC / trả máy</span>
+                      <span className="font-medium text-[#17231f]">Sẵn sàng trả</span>
                       <span className="text-[#81908a] font-mono">
-                        {String(Number(kpiData?.period_workload_by_status?.ready_for_return ?? readyCount)).padStart(2, '0')} đơn
+                        {String(Number(kpiData?.workload_by_status?.ready_for_return ?? readyCount)).padStart(2, '0')} đơn
                       </span>
                     </div>
                     <div className="h-2 bg-[#f6f8f6] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#176b51] rounded-full"
                         style={{
-                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.period_workload_by_status?.ready_for_return ?? readyCount) / activeOrdersTotal) * 100) : 0}%`,
+                          width: `${activeOrdersTotal > 0 ? Math.min(100, (Number(kpiData?.workload_by_status?.ready_for_return ?? readyCount) / activeOrdersTotal) * 100) : 0}%`,
                         }}
                       />
                     </div>
                   </div>
                   <b className="text-xs text-right text-[#17231f] font-mono">
-                    {Number(kpiData?.period_workload_by_status?.ready_for_return ?? readyCount)}
+                    {Number(kpiData?.workload_by_status?.ready_for_return ?? readyCount)}
                   </b>
                 </div>
               </div>
@@ -1155,7 +1170,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
+        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-card">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
@@ -1224,7 +1239,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
             <div className="p-4 rounded-[10px] bg-[#e9f4ef] border border-[#cde4d8]">
               <div className="flex items-center justify-between text-xs text-[#176b51] font-semibold mb-2">
-                <span>CHỜ QC / TRẢ MÁY</span>
+                <span>SẴN SÀNG TRẢ</span>
                 <span className="w-7 h-7 rounded-[7px] bg-white text-[#176b51] grid place-items-center">
                   <Icon name="check" size={15} />
                 </span>
@@ -1245,78 +1260,70 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       {/* Khối đối chiếu vận hành (Hiển thị số lượng đơn/máy cho mọi nhân sự; chỉ hiển thị dòng tiền khi role === 'admin') */}
       <div
         data-testid="dashboard-handover-reconciliation-block"
-        className="bg-white rounded-[14px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs"
+        className="bg-white rounded-[14px] border border-[#e9eeeb] p-4 sm:p-5 shadow-card"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3.5">
           <div>
-            <div className="text-xs font-bold text-[#81908a] uppercase tracking-[1px] mb-1">
+            <div className="text-xs font-bold text-[#81908a] uppercase tracking-[1px] mb-0.5">
               {role === 'admin' ? 'ĐỐI SOÁT VẬN HÀNH & DÒNG TIỀN' : 'ĐỐI SOÁT VẬN HÀNH QUẦY & XƯỞNG'}
             </div>
-            <h3 className="font-heading font-bold text-lg text-[#17231f] m-0">
+            <h3 className="font-heading font-bold text-base sm:text-lg text-[#17231f] m-0">
               Đối chiếu máy khách đã lấy vs chưa lấy
             </h3>
-            <p className="text-xs text-[#81908a] mt-0.5 mb-0">
-              {role === 'admin'
-                ? 'Cán cân doanh thu thực thu so với dòng tiền chờ thu tại quầy và thiết bị đang xử lý trong xưởng.'
-                : 'Đối chiếu số lượng máy khách đã lấy so với máy chờ nhận tại quầy và thiết bị đang xử lý trong xưởng.'}
-            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#e9f4ef] text-[#176b51]">
-              <span className="w-2 h-2 rounded-full bg-[#176b51]" />
-              Tổng quan toàn quầy
-            </span>
-          </div>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-[#e9f4ef] text-[#176b51]">
+            <span className="w-2 h-2 rounded-full bg-[#176b51]" />
+            Tổng quan toàn quầy
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
           {/* CỘT 1: Calm Jade - Máy khách đã lấy */}
-          <div className="bg-[#e9f4ef] border border-[#cde4d8] rounded-[12px] p-5 flex flex-col justify-between relative overflow-hidden">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#176b51] bg-white px-2.5 py-1 rounded-full border border-[#cde4d8]">
-                  <span className="w-2 h-2 rounded-full bg-[#176b51]" />
-                  <span>Máy khách đã lấy (Đã bàn giao)</span>
+          <div className="bg-[#e9f4ef] border border-[#cde4d8] rounded-[12px] p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#176b51] bg-white px-2.5 py-0.5 rounded-full border border-[#cde4d8]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#176b51]" />
+                  <span>Đã bàn giao</span>
                 </span>
-                <span className="text-xs text-[#4a5c54] font-medium">Hoàn tất quy trình</span>
+                <span className="text-[11px] text-[#4a5c54] font-medium">Hoàn tất quy trình</span>
               </div>
 
-              <div className="mt-2 mb-4">
-                <div className="flex items-baseline gap-2">
-                  {isKpiLoading ? (
-                    <span
-                      data-testid="kpi-card-loading-skeleton"
-                      className="inline-block h-9 w-16 rounded-[6px] bg-[#cde4d8] animate-pulse"
-                    />
-                  ) : (
-                    <span className="text-3xl md:text-4xl font-heading font-extrabold text-[#176b51] tabular-nums">
-                      {reconciliation?.handed_over_count ?? completedCount}
-                    </span>
-                  )}
-                  <span className="text-sm font-semibold text-[#176b51]">máy đã giao khách</span>
-                </div>
-                {role === 'admin' && (
-                  <div className="mt-3 p-3 bg-white rounded-[9px] border border-[#cde4d8]">
-                    <div className="text-xs text-[#4a5c54] mb-0.5 font-medium">
-                      Doanh thu thực thu tích lũy toàn thời gian:
-                    </div>
-                    {isKpiLoading ? (
-                      <div className="h-7 w-40 rounded-[6px] bg-[#cde4d8] animate-pulse my-0.5" />
-                    ) : (
-                      <div className="text-xl md:text-2xl font-heading font-bold text-[#176b51] tabular-nums">
-                        {reconciliation?.handed_over_revenue_formatted ??
-                          formatVND(reconciliation?.handed_over_revenue)}
-                      </div>
-                    )}
-                    <div className="text-[11px] text-[#81908a] mt-1">
-                      Tích lũy toàn thời gian (tại quầy VietQR/tiền mặt & COD giao thành công)
-                    </div>
-                  </div>
+              <div className="flex items-baseline gap-2">
+                {isKpiLoading ? (
+                  <span
+                    data-testid="kpi-card-loading-skeleton"
+                    className="inline-block h-8 w-14 rounded-[6px] bg-[#cde4d8] animate-pulse"
+                  />
+                ) : (
+                  <span className="text-2xl sm:text-3xl font-heading font-extrabold text-[#176b51] tabular-nums">
+                    {reconciliation?.handed_over_count ?? completedCount}
+                  </span>
                 )}
+                <span className="text-xs sm:text-sm font-semibold text-[#176b51]">máy đã giao khách</span>
               </div>
+
+              {role === 'admin' && (
+                <div className="p-3 bg-white rounded-[9px] border border-[#cde4d8]">
+                  <div className="text-[11px] text-[#4a5c54] font-medium">
+                    Thực thu tích lũy toàn thời gian
+                  </div>
+                  {isKpiLoading ? (
+                    <div className="h-6 w-36 rounded-[6px] bg-[#cde4d8] animate-pulse mt-1" />
+                  ) : (
+                    <div className="text-lg sm:text-xl font-heading font-bold text-[#176b51] tabular-nums mt-0.5">
+                      {reconciliation?.handed_over_revenue_formatted ??
+                        formatVND(reconciliation?.handed_over_revenue)}
+                    </div>
+                  )}
+                  <div className="text-[11px] text-[#81908a] mt-0.5">
+                    VietQR, tiền mặt tại quầy & COD thành công
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="pt-3 border-t border-[#cde4d8]">
+            <div className="pt-2.5 border-t border-[#cde4d8]">
               <button
                 type="button"
                 onClick={() =>
@@ -1324,7 +1331,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     `/repairs?date=${selectedDate}&date_type=completed_at&status=completed`
                   )
                 }
-                className="w-full py-2.5 px-3 bg-[#176b51] hover:bg-[#10583f] text-white text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                className="w-full py-2 px-3 bg-[#176b51] hover:bg-[#10583f] text-white text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-card whitespace-nowrap"
               >
                 <span>Xem danh sách máy đã bàn giao</span>
                 <Icon name="arrow" size={14} />
@@ -1333,51 +1340,43 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           {/* CỘT 2: Warm Ivory / Amber - Máy khách chưa lấy */}
-          <div className="bg-[#faf1df] border border-[#f2deba] rounded-[12px] p-5 flex flex-col justify-between relative overflow-hidden">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#b77a21] bg-white px-2.5 py-1 rounded-full border border-[#f2deba]">
-                  <span className="w-2 h-2 rounded-full bg-[#b77a21]" />
-                  <span>Máy khách chưa lấy (Tại cửa hàng)</span>
+          <div className="bg-[#faf1df] border border-[#f2deba] rounded-[12px] p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#b77a21] bg-white px-2.5 py-0.5 rounded-full border border-[#f2deba]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#b77a21]" />
+                  <span>Chưa bàn giao</span>
                 </span>
                 {isKpiLoading ? (
                   <span className="inline-block h-4 w-24 rounded bg-[#f2deba] animate-pulse" />
                 ) : (
-                  <span className="text-xs text-[#b77a21] font-medium">
-                    {(reconciliation?.ready_for_pickup_count ?? 0) + (reconciliation?.in_workshop_count ?? 0)} máy tồn tại shop
+                  <span className="text-[11px] text-[#b77a21] font-semibold">
+                    {(reconciliation?.ready_for_pickup_count ?? 0) + (reconciliation?.in_workshop_count ?? 0)} máy tại shop
                   </span>
                 )}
               </div>
 
-              <div className="mt-2 mb-4">
+              <div className="flex items-baseline justify-between gap-2 flex-wrap">
                 <div className="flex items-baseline gap-2">
                   {isKpiLoading ? (
                     <span
                       data-testid="kpi-card-loading-skeleton"
-                      className="inline-block h-9 w-16 rounded-[6px] bg-[#f2deba] animate-pulse"
+                      className="inline-block h-8 w-14 rounded-[6px] bg-[#f2deba] animate-pulse"
                     />
                   ) : (
-                    <span className="text-3xl md:text-4xl font-heading font-extrabold text-[#b77a21] tabular-nums">
+                    <span className="text-2xl sm:text-3xl font-heading font-extrabold text-[#b77a21] tabular-nums">
                       {(reconciliation?.ready_for_pickup_count ?? 0) + (reconciliation?.in_workshop_count ?? 0)}
                     </span>
                   )}
-                  <span className="text-sm font-semibold text-[#b77a21]">máy chưa bàn giao</span>
+                  <span className="text-xs sm:text-sm font-semibold text-[#b77a21]">máy tồn tại shop</span>
                 </div>
-
                 {role === 'admin' && (
-                  <div className="mt-3 p-3 bg-white rounded-[9px] border border-[#f2deba] shadow-2xs">
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#b77a21]">
-                        Tổng tiền chưa thu:
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#faf1df] text-[#b77a21] border border-[#f2deba]">
-                        Chờ thu & dở dang
-                      </span>
-                    </div>
+                  <div className="text-right">
+                    <span className="text-[10px] font-bold uppercase text-[#b77a21] block">Tổng chưa thu</span>
                     {isKpiLoading ? (
-                      <div className="h-7 w-40 rounded-[6px] bg-[#f2deba] animate-pulse my-0.5" />
+                      <span className="inline-block h-5 w-24 rounded bg-[#f2deba] animate-pulse" />
                     ) : (
-                      <div className="text-xl md:text-2xl font-heading font-bold text-[#b77a21] tabular-nums">
+                      <span className="text-base sm:text-lg font-heading font-bold text-[#b77a21] tabular-nums">
                         {reconciliation?.total_uncollected_amount_formatted ||
                           kpiData?.accounts_receivable_formatted ||
                           formatVND(
@@ -1385,87 +1384,78 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               (reconciliation?.ready_for_pickup_amount || 0) +
                                 (reconciliation?.in_workshop_amount || 0)
                           )}
-                      </div>
+                      </span>
                     )}
-                    <div className="text-[11px] text-[#81908a] mt-1">
-                      Bao gồm tiền chắc chắn thu khi giao và giá trị công dở dang trong xưởng
-                    </div>
                   </div>
                 )}
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-                  <div
-                    onClick={() => onNavigate('/repairs?status=waiting_pickup&date_filter=all')}
-                    className="p-3.5 bg-white rounded-[9px] border border-[#f2deba] shadow-2xs cursor-pointer hover:border-[#176b51]/40 transition-colors"
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-bold text-[#b77a21]">Đã sửa xong chờ lấy / Chờ giao</span>
-                      {isKpiLoading ? (
-                        <span className="inline-block h-4 w-12 rounded-full bg-[#faf1df] animate-pulse" />
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#faf1df] text-[#b77a21]">
-                          {reconciliation?.ready_for_pickup_count ?? 0} máy
-                        </span>
-                      )}
-                    </div>
-                    {role === 'admin' && (
-                      <>
-                        <div className="text-xs text-[#81908a] mb-0.5">Tiền chắc chắn thu khi giao:</div>
-                        {isKpiLoading ? (
-                          <div className="h-6 w-28 rounded-[6px] bg-[#faf1df] animate-pulse my-0.5" />
-                        ) : (
-                          <div className="text-lg font-heading font-bold text-[#b77a21] tabular-nums">
-                            {reconciliation?.ready_for_pickup_amount_formatted ??
-                              formatVND(reconciliation?.ready_for_pickup_amount)}
-                          </div>
-                        )}
-                      </>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div
+                  onClick={() => onNavigate('/repairs?status=waiting_pickup&date_filter=all')}
+                  className="p-2.5 sm:p-3 bg-white rounded-[9px] border border-[#f2deba] cursor-pointer hover:border-[#176b51]/50 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <span className="text-[11px] font-bold text-[#b77a21] truncate">Chờ khách nhận</span>
+                    {isKpiLoading ? (
+                      <span className="inline-block h-4 w-10 rounded-full bg-[#faf1df] animate-pulse" />
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#faf1df] text-[#b77a21] whitespace-nowrap">
+                        {reconciliation?.ready_for_pickup_count ?? 0} máy
+                      </span>
                     )}
-                    <div className="text-[11px] text-[#81908a] mt-1">
-                      Trạng thái: Sẵn sàng trả / Chờ nhận
-                    </div>
                   </div>
+                  {role === 'admin' && (
+                    isKpiLoading ? (
+                      <div className="h-5 w-20 rounded bg-[#faf1df] animate-pulse my-0.5" />
+                    ) : (
+                      <div className="text-sm sm:text-base font-heading font-bold text-[#b77a21] tabular-nums">
+                        {reconciliation?.ready_for_pickup_amount_formatted ??
+                          formatVND(reconciliation?.ready_for_pickup_amount)}
+                      </div>
+                    )
+                  )}
+                  <div className="text-[10px] text-[#81908a] mt-0.5 truncate">
+                    Sẵn sàng giao thu tiền
+                  </div>
+                </div>
 
-                  <div
-                    onClick={() => onNavigate('/repairs?status=in_workshop&date_filter=all')}
-                    className="p-3.5 bg-white rounded-[9px] border border-[#e9eeeb] shadow-2xs cursor-pointer hover:border-[#b77a21]/40 transition-colors"
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-bold text-[#17231f]">Đang sửa trong xưởng</span>
-                      {isKpiLoading ? (
-                        <span className="inline-block h-4 w-12 rounded-full bg-[#e9f4ef] animate-pulse" />
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e9f4ef] text-[#176b51]">
-                          {reconciliation?.in_workshop_count ?? 0} máy
-                        </span>
-                      )}
-                    </div>
-                    {role === 'admin' && (
-                      <>
-                        <div className="text-xs text-[#81908a] mb-0.5">Giá trị tạm tính dở dang:</div>
-                        {isKpiLoading ? (
-                          <div className="h-6 w-28 rounded-[6px] bg-[#e9f4ef] animate-pulse my-0.5" />
-                        ) : (
-                          <div className="text-lg font-heading font-bold text-[#17231f] tabular-nums">
-                            {reconciliation?.in_workshop_amount_formatted ??
-                              formatVND(reconciliation?.in_workshop_amount)}
-                          </div>
-                        )}
-                      </>
+                <div
+                  onClick={() => onNavigate('/repairs?status=in_workshop&date_filter=all')}
+                  className="p-2.5 sm:p-3 bg-white rounded-[9px] border border-[#e9eeeb] cursor-pointer hover:border-[#b77a21]/50 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <span className="text-[11px] font-bold text-[#17231f] truncate">Đang trong xưởng</span>
+                    {isKpiLoading ? (
+                      <span className="inline-block h-4 w-10 rounded-full bg-[#e9f4ef] animate-pulse" />
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#e9f4ef] text-[#176b51] whitespace-nowrap">
+                        {reconciliation?.in_workshop_count ?? 0} máy
+                      </span>
                     )}
-                    <div className="text-[11px] text-[#81908a] mt-1">
-                      Đang khám / chờ linh kiện / sửa / QC
-                    </div>
+                  </div>
+                  {role === 'admin' && (
+                    isKpiLoading ? (
+                      <div className="h-5 w-20 rounded bg-[#e9f4ef] animate-pulse my-0.5" />
+                    ) : (
+                      <div className="text-sm sm:text-base font-heading font-bold text-[#17231f] tabular-nums">
+                        {reconciliation?.in_workshop_amount_formatted ??
+                          formatVND(reconciliation?.in_workshop_amount)}
+                      </div>
+                    )
+                  )}
+                  <div className="text-[10px] text-[#81908a] mt-0.5 truncate">
+                    Kiểm tra / sửa / chờ QC
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#f2deba]">
+            <div className="pt-2.5 border-t border-[#f2deba]">
               <button
                 type="button"
                 onClick={() => onNavigate('/repairs?status=open&date_filter=all')}
-                className="w-full py-2.5 px-3 bg-white hover:bg-[#f6f8f6] text-[#b77a21] text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-[#f2deba]"
+                className="w-full py-2 px-3 bg-white hover:bg-[#f6f8f6] text-[#b77a21] text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-[#f2deba] whitespace-nowrap"
               >
                 <span>Xem danh sách đơn chưa giao tại shop</span>
                 <Icon name="arrow" size={14} />
@@ -1475,9 +1465,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
       </div>
 
-      {/* KHU VỰC D & F: HIỆU SUẤT NHÂN SỰ & TÓM TẮT CA TRỰC SỔ QUỸ */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
+      {/* Hiệu suất nhân sự & Ca trực sổ quỹ */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+        <div className="lg:col-span-2 min-w-0">
           <StaffPerformanceWidget
             branchId={branchId}
             selectedDate={selectedDate}
@@ -1487,24 +1477,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             userRole={role}
           />
         </div>
-        <div className="lg:col-span-1">
+        <div className="lg:col-span-1 min-w-0">
           <ShiftCashbookSnapshot branchId={branchId} />
         </div>
       </div>
 
       {/* Khối Không gian Kỹ thuật - Máy chưa xong chi tiết */}
-      <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-3">
+      <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-4 sm:p-5 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-8 h-8 rounded-[8px] bg-[#e9f4ef] text-[#176b51] grid place-items-center flex-none">
               <Icon name="wrench" size={17} />
             </span>
-            <div>
-              <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
-                Không gian Kỹ thuật - Máy chưa xong chi tiết
-              </h3>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-heading font-bold text-sm sm:text-base text-[#17231f] m-0">
+                  Không gian Kỹ thuật - Máy chưa xong chi tiết
+                </h3>
+                <span className="text-[11px] font-bold text-[#176b51] bg-[#e9f4ef] px-2 py-0.5 rounded-full whitespace-nowrap">
+                  {unfinishedTechOrdersTotal ?? unfinishedTechOrders.length} máy
+                </span>
+              </div>
               <p className="text-xs text-[#81908a] mt-0.5 mb-0">
-                Danh sách các thiết bị đang xử lý dở dang tại xưởng ({unfinishedTechOrders.length} máy)
+                Hiển thị tối đa 5 máy đang xử lý dở dang gần nhất tại xưởng
               </p>
             </div>
           </div>
@@ -1512,7 +1507,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             variant="secondary"
             size="sm"
             onClick={() => onNavigate('/tech')}
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 whitespace-nowrap"
           >
             <span>Mở Không gian Kỹ thuật</span>
             <span>↗</span>
@@ -1520,110 +1515,181 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
 
         {unfinishedTechOrders.length === 0 ? (
-          <div className="p-8 text-center rounded-[10px] border border-dashed border-[#d8e3dc] bg-[#f6f8f6] text-xs text-[#81908a]">
+          <div className="p-6 text-center rounded-[10px] border border-dashed border-[#d8e3dc] bg-[#f6f8f6] text-xs text-[#81908a]">
             Không có máy nào đang xử lý dở dang tại xưởng. Tất cả đơn đã được hoàn tất hoặc chuyển sang các khâu tiếp theo.
           </div>
         ) : (
-          <div className="overflow-x-auto -mx-5 sm:mx-0">
-            <table className="w-full text-left border-collapse min-w-[760px]">
-              <thead>
-                <tr className="border-y border-[#e9eeeb] bg-[#f6f8f6] text-xs font-bold text-[#81908a] uppercase tracking-wider h-9">
-                  <th className="px-4">Mã đơn</th>
-                  <th className="px-4">Khách hàng</th>
-                  <th className="px-4">Thiết bị</th>
-                  <th className="px-4">KTV phụ trách</th>
-                  <th className="px-4">Trạng thái</th>
-                  <th className="px-4 text-right">Thời gian lưu tại xưởng</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e9eeeb] text-sm">
-                {unfinishedTechOrders.map((o, i) => (
-                  <tr
-                    key={o.id}
-                    onClick={() => onOpenOrderDetail(o.id)}
-                    className="h-12 hover:bg-[#f6f8f6] cursor-pointer transition-colors"
-                  >
-                    <td className="px-4 font-mono font-bold text-[#176b51]">{o.id}</td>
-                    <td className="px-4">
-                      <div className="flex items-center gap-2">
-                        <Avatar initials={o.name} variant={(i % 4) as any} size="sm" />
-                        <div>
-                          <span className="font-semibold text-[#17231f] block">{o.name}</span>
-                          {o.phone && <span className="font-mono text-xs text-[#81908a]">{o.phone}</span>}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 font-medium text-[#4a5c54]">{o.device}</td>
-                    <td className="px-4">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-[#17231f] text-xs">
-                        <span className="w-2 h-2 rounded-full bg-[#176b51]" />
-                        {o.tech || 'Chưa phân công'}
-                      </span>
-                    </td>
-                    <td className="px-4">
-                      <StatusTag label={o.status} type={o.statusType} />
-                    </td>
-                    <td className="px-4 text-right font-mono text-xs text-[#4a5c54] font-semibold">
+          <>
+            {/* Mobile Compact List */}
+            <div className="md:hidden divide-y divide-[#e9eeeb]">
+              {unfinishedTechOrders.slice(0, 5).map((o) => (
+                <div
+                  key={`mob-unfin-${o.id}`}
+                  onClick={() => onOpenOrderDetail(o.id)}
+                  className="py-2.5 flex items-start justify-between gap-2 cursor-pointer active:bg-[#f6f8f6]"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-xs text-[#176b51]">{o.id}</span>
+                      <span className="text-xs font-bold text-[#17231f] truncate">{o.device}</span>
+                    </div>
+                    <div className="text-[11px] text-[#54645d] truncate">
+                      {o.name} · KTV: <b className="text-[#17231f]">{o.tech || 'Chưa phân công'}</b>
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 flex-none">
+                    <StatusTag label={o.status} type={o.statusType} />
+                    <span className="font-mono text-[11px] text-[#81908a]">
                       {formatWorkshopDuration(o.createdAt || o.date)}
-                    </td>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto max-w-full rounded-[10px] border border-[#e9eeeb]">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e9eeeb] bg-[#f6f8f6] text-[11px] font-bold text-[#81908a] uppercase tracking-wider h-9">
+                    <th className="px-3">Mã đơn</th>
+                    <th className="px-3">Khách hàng</th>
+                    <th className="px-3">Thiết bị</th>
+                    <th className="px-3">KTV phụ trách</th>
+                    <th className="px-3">Trạng thái</th>
+                    <th className="px-3 text-right">Lưu xưởng</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#e9eeeb] text-xs sm:text-sm">
+                  {unfinishedTechOrders.slice(0, 5).map((o, i) => (
+                    <tr
+                      key={o.id}
+                      onClick={() => onOpenOrderDetail(o.id)}
+                      className="h-12 hover:bg-[#f6f8f6] cursor-pointer transition-colors"
+                    >
+                      <td className="px-3 font-mono font-bold text-[#176b51] whitespace-nowrap">{o.id}</td>
+                      <td className="px-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Avatar initials={o.name} variant={(i % 4) as any} size="sm" />
+                          <div className="min-w-0">
+                            <span className="font-semibold text-[#17231f] block truncate max-w-[160px]">{o.name}</span>
+                            {o.phone && <span className="font-mono text-xs text-[#81908a]">{o.phone}</span>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 font-medium text-[#4a5c54]">{o.device}</td>
+                      <td className="px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-[#17231f] text-xs">
+                          <span className="w-2 h-2 rounded-full bg-[#176b51]" />
+                          {o.tech || 'Chưa phân công'}
+                        </span>
+                      </td>
+                      <td className="px-3 whitespace-nowrap">
+                        <StatusTag label={o.status} type={o.statusType} />
+                      </td>
+                      <td className="px-3 text-right font-mono text-xs text-[#4a5c54] font-semibold whitespace-nowrap">
+                        {formatWorkshopDuration(o.createdAt || o.date)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {(unfinishedTechOrdersTotal ?? unfinishedTechOrders.length) > 5 && (
+              <div className="pt-2.5 mt-2.5 border-t border-[#e9eeeb] flex items-center justify-between text-xs text-[#6e7f77]">
+                <span>Đang hiển thị 5 / {unfinishedTechOrdersTotal ?? unfinishedTechOrders.length} máy chưa xong</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/tech')}
+                  className="text-[#176b51] font-bold hover:underline cursor-pointer"
+                >
+                  Xem toàn bộ {unfinishedTechOrdersTotal ?? unfinishedTechOrders.length} máy ↗
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
       {/* Recent Orders table preview */}
-      <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
+      <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-4 sm:p-5 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+          <div className="flex items-center gap-2.5">
+            <h3 className="font-heading font-bold text-sm sm:text-base text-[#17231f] m-0">
               Đơn sửa chữa gần đây
             </h3>
             <span className="text-xs text-[#81908a] bg-[#f6f8f6] px-2.5 py-0.5 rounded-[10px] font-medium">
               {branchOrders.slice(0, 5).length} đơn mới
             </span>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => onNavigate('/repairs')}>
+          <Button variant="secondary" size="sm" onClick={() => onNavigate('/repairs')} className="whitespace-nowrap">
             Xem tất cả đơn ↗
           </Button>
         </div>
 
-        <div className="overflow-x-auto -mx-5 sm:mx-0">
-          <table className="w-full text-left border-collapse min-w-[700px]">
+        {/* Mobile Compact List */}
+        <div className="md:hidden divide-y divide-[#e9eeeb]">
+          {branchOrders.slice(0, 5).map((o) => (
+            <div
+              key={`mob-recent-${o.id}`}
+              onClick={() => onOpenOrderDetail(o.id)}
+              className="py-2.5 flex items-start justify-between gap-2 cursor-pointer active:bg-[#f6f8f6]"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono font-bold text-xs text-[#176b51]">{o.id}</span>
+                  <span className="text-xs font-bold text-[#17231f] truncate">{o.device}</span>
+                </div>
+                <div className="text-[11px] text-[#54645d] truncate">
+                  {o.name} · {o.tech}
+                </div>
+              </div>
+              <div className="flex flex-col items-end gap-1 flex-none">
+                <StatusTag label={o.status} type={o.statusType} />
+                <span className="font-mono font-bold text-xs text-[#17231f] tabular-nums">
+                  {moneyFormatted(o.price)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto max-w-full rounded-[10px] border border-[#e9eeeb]">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-y border-[#e9eeeb] bg-[#f6f8f6] text-xs font-bold text-[#81908a] uppercase tracking-wider h-9">
-                <th className="px-4">Mã đơn</th>
-                <th className="px-4">Khách hàng</th>
-                <th className="px-4">Thiết bị</th>
-                <th className="px-4">Trạng thái</th>
-                <th className="px-4">Chi phí</th>
-                <th className="px-4">Kỹ thuật</th>
+              <tr className="border-b border-[#e9eeeb] bg-[#f6f8f6] text-[11px] font-bold text-[#81908a] uppercase tracking-wider h-9">
+                <th className="px-3">Mã đơn</th>
+                <th className="px-3">Khách hàng</th>
+                <th className="px-3">Thiết bị</th>
+                <th className="px-3">Trạng thái</th>
+                <th className="px-3">Chi phí</th>
+                <th className="px-3">Kỹ thuật</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e9eeeb] text-sm">
+            <tbody className="divide-y divide-[#e9eeeb] text-xs sm:text-sm">
               {branchOrders.slice(0, 5).map((o, i) => (
                 <tr
                   key={o.id}
                   onClick={() => onOpenOrderDetail(o.id)}
                   className="h-12 hover:bg-[#f6f8f6] cursor-pointer transition-colors"
                 >
-                  <td className="px-4 font-mono font-bold text-[#176b51]">{o.id}</td>
-                  <td className="px-4">
-                    <div className="flex items-center gap-2">
+                  <td className="px-3 font-mono font-bold text-[#176b51] whitespace-nowrap">{o.id}</td>
+                  <td className="px-3">
+                    <div className="flex items-center gap-2 min-w-0">
                       <Avatar initials={o.name} variant={(i % 4) as any} size="sm" />
-                      <span className="font-semibold text-[#17231f]">{o.name}</span>
+                      <span className="font-semibold text-[#17231f] truncate max-w-[160px]">{o.name}</span>
                     </div>
                   </td>
-                  <td className="px-4 font-medium text-[#4a5c54]">{o.device}</td>
-                  <td className="px-4">
+                  <td className="px-3 font-medium text-[#4a5c54]">{o.device}</td>
+                  <td className="px-3 whitespace-nowrap">
                     <StatusTag label={o.status} type={o.statusType} />
                   </td>
-                  <td className="px-4 font-semibold text-[#17231f] font-mono tabular-nums">
+                  <td className="px-3 font-semibold text-[#17231f] font-mono tabular-nums whitespace-nowrap">
                     {moneyFormatted(o.price)}
                   </td>
-                  <td className="px-4 text-[#81908a]">{o.tech}</td>
+                  <td className="px-3 text-[#81908a] whitespace-nowrap">{o.tech}</td>
                 </tr>
               ))}
             </tbody>
@@ -1632,12 +1698,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       </div>
 
       {/* Quick shortcuts */}
-      <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
-        <h3 className="font-heading font-bold text-base text-[#17231f] mb-4">Thao tác nhanh</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-4 sm:p-5 shadow-card">
+        <h3 className="font-heading font-bold text-sm sm:text-base text-[#17231f] mb-3">Thao tác nhanh</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
           <button
             onClick={onOpenRegularIntake}
-            className="p-3.5 rounded-[10px] border border-[#e9eeeb] bg-white hover:bg-[#f6f8f6] hover:border-[#cde4d8] flex items-center gap-3 text-left transition-all cursor-pointer"
+            className="p-3 rounded-[10px] border border-[#e9eeeb] bg-white hover:bg-[#f6f8f6] hover:border-[#cde4d8] flex items-center gap-3 text-left transition-all cursor-pointer"
           >
             <div className="w-9 h-9 rounded-[8px] bg-[#e9f4ef] text-[#176b51] grid place-items-center flex-none">
               <Icon name="plus" size={18} />
@@ -1650,7 +1716,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
           <button
             onClick={() => onNavigate('/qc')}
-            className="p-3.5 rounded-[10px] border border-[#e9eeeb] bg-white hover:bg-[#f6f8f6] hover:border-[#cde4d8] flex items-center gap-3 text-left transition-all cursor-pointer"
+            className="p-3 rounded-[10px] border border-[#e9eeeb] bg-white hover:bg-[#f6f8f6] hover:border-[#cde4d8] flex items-center gap-3 text-left transition-all cursor-pointer"
           >
             <div className="w-9 h-9 rounded-[8px] bg-[#e9f4ef] text-[#176b51] grid place-items-center flex-none">
               <Icon name="check" size={18} />
@@ -1663,7 +1729,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
           <button
             onClick={() => onNavigate('/track')}
-            className="p-3.5 rounded-[10px] border border-[#e9eeeb] bg-white hover:bg-[#f6f8f6] hover:border-[#cde4d8] flex items-center gap-3 text-left transition-all cursor-pointer"
+            className="p-3 rounded-[10px] border border-[#e9eeeb] bg-white hover:bg-[#f6f8f6] hover:border-[#cde4d8] flex items-center gap-3 text-left transition-all cursor-pointer"
           >
             <div className="w-9 h-9 rounded-[8px] bg-[#e9f4ef] text-[#176b51] grid place-items-center flex-none">
               <Icon name="search" size={18} />

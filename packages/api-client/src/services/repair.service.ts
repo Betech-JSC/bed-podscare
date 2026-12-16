@@ -10,8 +10,34 @@ import type {
   OrderFilterDTO,
 } from '@podscare/types';
 
+export interface OrderSidebarCounts {
+  total: number;
+  open: number;
+  repairs_count: number;
+  in_workshop: number;
+  waiting_pickup: number;
+  waiting_qc: number;
+  qc_count: number;
+  waiting_approval: number;
+  waiting_parts: number;
+  in_repair: number;
+  completed: number;
+  special_parts_pending: number;
+  by_status: Record<string, number>;
+}
+
 export class RepairService {
   constructor(private http: HttpClient = defaultHttpClient) {}
+
+  async getSidebarCounts(params?: { branch_id?: number | string }): Promise<any> {
+    const cleanParams: Record<string, string | number> = {};
+    if (params?.branch_id !== undefined && params.branch_id !== '' && params.branch_id !== 'all') {
+      cleanParams.branch_id = params.branch_id;
+    }
+    return this.http.get('/api/v1/orders/sidebar-counts', {
+      params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined,
+    });
+  }
 
   async getRepairs(params?: OrderFilterDTO): Promise<any> {
     const queryParams: Record<string, any> = {

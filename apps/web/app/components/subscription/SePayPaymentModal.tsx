@@ -253,7 +253,7 @@ export const SePayPaymentModal: React.FC<SePayPaymentModalProps> = ({
       ) : loading ? (
         /* State 2: Loading Invoice */
         <div className="py-16 text-center">
-          <div className="w-10 h-10 rounded-full border-3 border-[#176b58]/20 border-t-[#176b58] animate-spin mx-auto mb-4" />
+          <div className="w-10 h-10 rounded-full border-[3px] border-[#176b58]/20 border-t-[#176b58] animate-spin mx-auto mb-4" />
           <p className="text-sm font-semibold text-[#1c302b]">
             Đang khởi tạo mã VietQR SePay...
           </p>
@@ -322,7 +322,7 @@ export const SePayPaymentModal: React.FC<SePayPaymentModalProps> = ({
 
             {/* Right: Bank Transfer Information Box */}
             <div className="space-y-2.5">
-              <div className="p-3.5 rounded-[12px] bg-[#ffffff] border border-[#e5ece8] space-y-2.5 text-xs shadow-xs">
+              <div className="p-3.5 rounded-[12px] bg-[#ffffff] border border-[#e5ece8] space-y-2.5 text-xs shadow-card">
                 {/* Bank Name */}
                 <div className="flex items-center justify-between pb-2 border-b border-[#f0f4f2]">
                   <span className="text-[#788880]">Ngân hàng:</span>
@@ -380,7 +380,7 @@ export const SePayPaymentModal: React.FC<SePayPaymentModalProps> = ({
                       onClick={() =>
                         copyToClipboard(referenceCode, 'Cú pháp chuyển khoản', 'ref')
                       }
-                      className="px-2.5 py-1 rounded-[5px] bg-[#176b58] hover:bg-[#10583f] text-white text-[10px] font-extrabold transition-colors cursor-pointer shadow-xs"
+                      className="px-2.5 py-1 rounded-[5px] bg-[#176b58] hover:bg-[#10583f] text-white text-[10px] font-extrabold transition-colors cursor-pointer shadow-card"
                     >
                       {copiedKey === 'ref' ? 'Đã sao chép' : 'Sao chép mã'}
                     </button>

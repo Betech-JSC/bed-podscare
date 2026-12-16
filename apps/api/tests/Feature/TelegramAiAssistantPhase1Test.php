@@ -29,7 +29,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
 
         Config::set('services.telegram.bot_token', 'test_bot_token_phase1');
         Config::set('services.telegram.bot_username', 'PodsCareNotifyBot');
-        Config::set('services.telegram.webhook_secret', '');
+        Config::set('services.telegram.webhook_secret', 'test_telegram_webhook_secret');
         Config::set('services.gemini.base_url', 'http://127.0.0.1:20128/v1');
         Config::set('services.gemini.api_key', '9router-local');
         Config::set('services.gemini.model', 'podscare-ai');
@@ -77,7 +77,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
         ]);
 
         // Trường hợp A: chat_id hoàn toàn lạ (chưa liên kết)
-        $resStranger = $this->postJson('/api/v1/webhooks/telegram', [
+        $resStranger = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90001,
             'message'   => [
                 'message_id' => 101,
@@ -103,7 +103,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             'connected_at'      => now(),
         ]);
 
-        $resInactive = $this->postJson('/api/v1/webhooks/telegram', [
+        $resInactive = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90002,
             'message'   => [
                 'message_id' => 102,
@@ -153,7 +153,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             ], 200),
         ]);
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90003,
             'message'   => [
                 'message_id' => 103,
@@ -234,7 +234,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90004,
             'message'   => [
                 'message_id' => 104,
@@ -352,7 +352,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90005,
             'message'   => [
                 'message_id' => 105,
@@ -576,7 +576,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90007,
             'message'   => [
                 'message_id' => 107,
@@ -804,7 +804,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90008,
             'message'   => [
                 'message_id' => 108,
@@ -966,7 +966,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90009,
             'message'   => [
                 'message_id' => 109,
@@ -1045,7 +1045,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90010,
             'message'   => [
                 'message_id' => 110,
@@ -1118,21 +1118,21 @@ class TelegramAiAssistantPhase1Test extends TestCase
         ];
 
         // Lần 1: Xử lý bình thường
-        $res1 = $this->postJson('/api/v1/webhooks/telegram', $payload);
+        $res1 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', $payload);
         $res1->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.handled', true)
             ->assertJsonPath('data.recipient_id', $this->activeRecipient->id);
 
         // Lần 2: Retry trùng update_id -> Bị chặn ngay lập tức
-        $res2 = $this->postJson('/api/v1/webhooks/telegram', $payload);
+        $res2 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', $payload);
         $res2->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.handled', false)
             ->assertJsonPath('data.reason', 'duplicate_update_ignored');
 
         // Lần 3: Khác update_id (hoặc không có update_id) nhưng trùng cặp chat_id + message_id -> Cũng bị chặn ngay lập tức
-        $res3 = $this->postJson('/api/v1/webhooks/telegram', [
+        $res3 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90012,
             'message'   => [
                 'message_id' => 111,
@@ -1453,7 +1453,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90030,
             'message'   => [
                 'message_id' => 130,
@@ -1507,7 +1507,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
         ]);
 
         // 1. Người lạ gửi "/start" trống -> bị từ chối liên kết tự động, bản ghi đang chờ vẫn giữ nguyên telegram_chat_id = null
-        $resBareStart = $this->postJson('/api/v1/webhooks/telegram', [
+        $resBareStart = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90101,
             'message'   => [
                 'message_id' => 201,
@@ -1526,7 +1526,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
         $this->assertNull($pendingAdmin->connected_at);
 
         // 2. Người lạ gửi "/start@PodsCareNotifyBot" trống -> cũng bị từ chối
-        $resBareBotStart = $this->postJson('/api/v1/webhooks/telegram', [
+        $resBareBotStart = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90102,
             'message'   => [
                 'message_id' => 202,
@@ -1543,7 +1543,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
         $this->assertNull($pendingAdmin->telegram_chat_id);
 
         // 3. Gửi đúng "/start adm_strict_token_999" -> ghép nối thành công
-        $resValidToken = $this->postJson('/api/v1/webhooks/telegram', [
+        $resValidToken = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90103,
             'message'   => [
                 'message_id' => 203,
@@ -1561,7 +1561,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
         $this->assertNotNull($pendingAdmin->connected_at);
 
         // 4. Khi bản ghi đã có telegram_chat_id, người khác gửi SĐT của bản ghi đó sẽ KHÔNG chiếm được quyền
-        $resHijackByPhone = $this->postJson('/api/v1/webhooks/telegram', [
+        $resHijackByPhone = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90104,
             'message'   => [
                 'message_id' => 204,
@@ -1680,7 +1680,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90201,
             'message'   => [
                 'message_id' => 301,
@@ -1816,7 +1816,7 @@ class TelegramAiAssistantPhase1Test extends TestCase
     {
         \Illuminate\Support\Facades\Queue::fake();
 
-        $webhookRes = $this->postJson('/api/v1/webhooks/telegram', [
+        $webhookRes = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 999888,
             'message'   => [
                 'message_id' => 555,

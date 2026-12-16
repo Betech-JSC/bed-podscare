@@ -344,7 +344,7 @@ export const VietQrPaymentModal: React.FC<VietQrPaymentModalProps> = ({
       ) : loadingQr ? (
         /* Loading QR View */
         <div className="py-16 text-center">
-          <div className="w-10 h-10 rounded-full border-3 border-[#176b58]/20 border-t-[#176b58] animate-spin mx-auto mb-4" />
+          <div className="w-10 h-10 rounded-full border-[3px] border-[#176b58]/20 border-t-[#176b58] animate-spin mx-auto mb-4" />
           <p className="text-sm font-semibold text-[#1c302b]">
             Đang tải thông tin tài khoản và mã VietQR...
           </p>
@@ -359,7 +359,7 @@ export const VietQrPaymentModal: React.FC<VietQrPaymentModalProps> = ({
             {/* Left QR Image */}
             <div className="flex flex-col items-center justify-center p-4 rounded-[12px] bg-[#f8faf9] border border-[#e5ece8] text-center">
               {effectiveQrUrl ? (
-                <div className="bg-white p-2 rounded-[10px] border border-[#d6e5dd] shadow-xs">
+                <div className="bg-white p-2 rounded-[10px] border border-[#d6e5dd] shadow-card">
                   <img
                     src={effectiveQrUrl}
                     alt={`Mã VietQR ${orderCode}`}
@@ -379,7 +379,7 @@ export const VietQrPaymentModal: React.FC<VietQrPaymentModalProps> = ({
 
             {/* Right Transfer Details */}
             <div className="space-y-2.5 text-xs">
-              <div className="p-3.5 rounded-[12px] bg-white border border-[#e5ece8] space-y-2.5 shadow-xs">
+              <div className="p-3.5 rounded-[12px] bg-white border border-[#e5ece8] space-y-2.5 shadow-card">
                 {bankCode && (
                   <div className="flex items-center justify-between pb-2 border-b border-[#f0f4f2]">
                     <span className="text-[#788880]">Ngân hàng:</span>
@@ -444,7 +444,7 @@ export const VietQrPaymentModal: React.FC<VietQrPaymentModalProps> = ({
                       onClick={() =>
                         copyToClipboard(transferContent, 'Nội dung chuyển khoản', 'content')
                       }
-                      className="px-2.5 py-1 rounded-[5px] bg-[#176b58] hover:bg-[#10583f] text-white text-[10px] font-extrabold transition-colors cursor-pointer shadow-xs"
+                      className="px-2.5 py-1 rounded-[5px] bg-[#176b58] hover:bg-[#10583f] text-white text-[10px] font-extrabold transition-colors cursor-pointer shadow-card"
                     >
                       {copiedKey === 'content' ? 'Đã sao chép' : 'Sao chép mã'}
                     </button>
@@ -456,7 +456,7 @@ export const VietQrPaymentModal: React.FC<VietQrPaymentModalProps> = ({
               </div>
 
               {/* Optional Transaction Reference Input */}
-              <div className="p-3 rounded-[10px] bg-white border border-[#e5ece8] space-y-1.5 shadow-xs">
+              <div className="p-3 rounded-[10px] bg-white border border-[#e5ece8] space-y-1.5 shadow-card">
                 <label className="text-xs font-bold text-[#2a3c36] flex items-center justify-between">
                   <span>Mã GD ngân hàng (Tùy chọn)</span>
                   <span className="text-[10px] text-[#718279] font-normal">Nhập nếu cần đối soát</span>

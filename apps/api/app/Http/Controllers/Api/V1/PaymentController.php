@@ -23,9 +23,10 @@ class PaymentController extends Controller
     {
         $user = $request->user();
         $query = Payment::with([
-            'repairOrder.customer',
-            'repairOrder.deviceModel',
-            'repairOrder.branch',
+            'repairOrder:id,order_code,customer_id,device_model_id,branch_id,status,total_price,serial_number,order_type',
+            'repairOrder.customer:id,name,phone',
+            'repairOrder.deviceModel:id,name,category',
+            'repairOrder.branch:id,name,code',
             'receivedByUser:id,name',
             'refundedByUser:id,name',
         ]);
@@ -259,7 +260,7 @@ class PaymentController extends Controller
             ], 'Lấy danh sách phiếu thanh toán thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $payments = $query->latest('id')->paginate($perPage);
         $paginated = $payments->toArray();
         $paginated['summary'] = $summary;
@@ -397,6 +398,7 @@ class PaymentController extends Controller
             $order->warranty_terms_days = $warrantyDays;
 
             $payment = Payment::create([
+                'tenant_id'           => $order->tenant_id ?? $request->user()?->tenant_id,
                 'payment_code'        => $paymentCode,
                 'repair_order_id'     => $order->id,
                 'amount'              => $validated['amount'],

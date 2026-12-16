@@ -289,7 +289,7 @@ export default function BranchesPage() {
     return (
       <AppShell crumbName="Quản lý Chi nhánh">
         <div className="min-h-[60vh] flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-white border border-[#e5ece8] rounded-[12px] p-6 text-center shadow-xs">
+          <div className="max-w-md w-full bg-white border border-[#e5ece8] rounded-[12px] p-6 text-center shadow-card">
             <div className="w-14 h-14 rounded-full bg-[#fbf0ee] text-[#bc5b52] mx-auto grid place-items-center mb-4">
               <Icon name="alert" size={28} />
             </div>
@@ -390,7 +390,7 @@ export default function BranchesPage() {
         </div>
 
         {/* Thanh công cụ tìm kiếm & lọc */}
-        <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 shadow-xs">
+        <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 flex-1">
               {/* Search Box */}
@@ -449,7 +449,7 @@ export default function BranchesPage() {
             }}
           />
         ) : (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-xs overflow-hidden">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[850px]">
                 <thead>

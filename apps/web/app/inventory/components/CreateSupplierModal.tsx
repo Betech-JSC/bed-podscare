@@ -85,7 +85,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={supplier ? `Chỉnh sửa: ${supplier.name}` : 'Thêm Nhà cung cấp mới'}
-      eyebrow="SUPPLIER MANAGEMENT"
+      eyebrow="QUẢN LÝ NHÀ CUNG CẤP"
       maxWidth="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -103,7 +103,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-bold text-[#516158] uppercase mb-1">
               Số điện thoại <span className="text-[#bc5b52]">*</span>

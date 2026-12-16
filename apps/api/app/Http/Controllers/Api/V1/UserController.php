@@ -18,7 +18,7 @@ class UserController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = User::with('branch');
+        $query = User::with('branch:id,code,name');
 
         if ($request->user() && ! in_array($request->user()->role, ['admin', 'super_admin'], true)) {
             $query->where('branch_id', $request->user()->branch_id)->where('is_active', true);
@@ -74,10 +74,64 @@ class UserController extends Controller
             ], 'Lấy danh sách người dùng thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $users = $query->orderBy('id', 'desc')->paginate($perPage);
 
         return $this->success($users, 'Lấy danh sách người dùng thành công.');
+    }
+
+    /**
+     * Danh sách gọn nhân sự phục vụ dropdown/select (không phân trang nặng).
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = $user && in_array($user->role, ['admin', 'super_admin'], true);
+
+        $query = User::query()
+            ->select(['id', 'tenant_id', 'branch_id', 'name', 'email', 'phone', 'role', 'is_active'])
+            ->with('branch:id,code,name');
+
+        if (! $isAdmin && $user) {
+            $query->where('branch_id', $user->branch_id)->where('is_active', true);
+        } else {
+            if ($branchId = $request->input('branch_id')) {
+                if ($branchId !== 'all') {
+                    $query->where('branch_id', $branchId);
+                }
+            }
+
+            if ($request->has('is_active') && $request->input('is_active') !== '' && $request->input('is_active') !== 'all') {
+                $query->where('is_active', filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN));
+            } elseif (! $request->has('is_active')) {
+                $query->where('is_active', true);
+            }
+        }
+
+        if ($role = $request->input('role')) {
+            if ($role !== 'all') {
+                if (in_array($role, ['tech', 'technician'], true)) {
+                    $query->whereIn('role', ['tech', 'technician']);
+                } else {
+                    $query->where('role', $role);
+                }
+            }
+        }
+
+        $rawSearch = $request->input('q') ?? $request->input('search');
+        $search = PhoneHelper::sanitizeText($rawSearch);
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%");
+                PhoneHelper::applyPhoneColumnSearch($q, 'phone', $search, 'or');
+            });
+        }
+
+        $limit = max(1, min(200, (int) $request->input('limit', 50)));
+        $items = $query->orderBy('name', 'asc')->limit($limit)->get();
+
+        return $this->success($items, 'Lấy danh sách tùy chọn nhân sự thành công.');
     }
 
     /**
@@ -136,9 +190,7 @@ class UserController extends Controller
 
         $user = DB::transaction(function () use ($tenant, $authUser, $validated, $role) {
             if ($tenant) {
-                $quotaService = app(\App\Services\QuotaService::class);
-                $quotaService->checkSubscriptionActive($tenant);
-                $quotaService->checkUserQuota($tenant);
+                app(\App\Services\QuotaService::class)->checkUserQuota($tenant);
             }
 
             $user = new User([

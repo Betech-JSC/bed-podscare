@@ -287,7 +287,7 @@ const CustomerSlip: React.FC<{
         </div>
         <div className="text-[8px] text-gray-700 space-y-0.5 mt-1 border-t border-dotted border-gray-300 pt-1">
           <div className="font-extrabold text-center uppercase mb-0.5">ĐIỀU KHOẢN & CHÍNH SÁCH BẢO HÀNH</div>
-          <div>• <b>Tem niêm phong:</b> Thiết bị còn nguyên tem bảo hành PodsCare, không có dấu hiệu tẩy xóa, rách rời.</div>
+          <div>• <b>Tem niêm phong:</b> Thiết bị còn nguyên tem bảo hành FIXO, không có dấu hiệu tẩy xóa, rách rời.</div>
           <div>• <b>Từ chối bảo hành:</b> Không bảo hành lỗi rơi vỡ, cấn móp, biến dạng vật lý, hoặc chất lỏng/nước xâm nhập.</div>
           <div>• <b>Phạm vi:</b> Chỉ bảo hành đúng linh kiện & chức năng thay thế/sửa chữa ghi trên phiếu.</div>
           <div>• <b>Tra cứu:</b> Tra cứu lịch sử & thời hạn bảo hành điện tử qua SĐT hoặc quét mã QR dưới đây.</div>

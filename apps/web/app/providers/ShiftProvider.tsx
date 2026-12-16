@@ -54,17 +54,24 @@ export const ShiftProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [printShiftId, setPrintShiftId] = useState<number | string | null>(null);
 
+  const activeRole = currentUser?.role;
+  const isShiftEligibleRole = activeRole === 'admin' || activeRole === 'cskh';
+
   const effectiveBranchId = useMemo(() => {
+    if (!isShiftEligibleRole) {
+      return undefined;
+    }
     if (branchId && branchId !== 'all') {
       return branchId;
     }
     return currentUser?.branch_id || undefined;
-  }, [branchId, currentUser?.branch_id]);
+  }, [isShiftEligibleRole, branchId, currentUser?.branch_id]);
 
   const refreshShift = useCallback(async () => {
-    if (!isAuthenticated || !effectiveBranchId) {
+    if (!isAuthenticated || !isShiftEligibleRole || !effectiveBranchId) {
       setCurrentShift(null);
       setCashBalance(null);
+      setIsLoading(false);
       return;
     }
 
@@ -91,7 +98,7 @@ export const ShiftProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated, effectiveBranchId]);
+  }, [isAuthenticated, isShiftEligibleRole, effectiveBranchId]);
 
   useEffect(() => {
     refreshShift();

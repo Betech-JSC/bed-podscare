@@ -358,10 +358,9 @@ test('3. Single-Flight Print Job & Intake Wizard Logic Guard', async (t) => {
       'RepairQueuePane phải gom dòng cùng intake_batch_code trước khi phân trang và hỗ trợ chọn nhiều đơn để gộp nhóm'
     );
     assert.ok(
-      repairsPageContent.includes('groupOrdersForDisplay(filteredOrders)') &&
-        repairsPageContent.includes('validateOrdersForBatchGrouping') &&
+      repairsPageContent.includes('validateOrdersForBatchGrouping') &&
         repairsPageContent.includes('repairService.groupOrdersBatch('),
-      'repairs/page.tsx phải gom dòng trước khi tính phân trang và gọi repairService.groupOrdersBatch'
+      'repairs/page.tsx phải dùng validateOrdersForBatchGrouping và gọi repairService.groupOrdersBatch'
     );
 
     // Test logic groupOrdersForDisplay gom 3 đơn cùng batch thành 1 dòng + giữ nguyên đơn lẻ

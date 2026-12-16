@@ -49,12 +49,24 @@ class Tenant extends Model
             if ($tenant->code === 'fixo-master' || $tenant->wasChanged('code')) {
                 \App\Models\Scopes\TenantScope::clearCache();
             }
+
+            if ($tenant->id) {
+                \App\Support\CatalogCache::bump("tenant_settings:{$tenant->id}");
+                \App\Services\DashboardCacheService::invalidate((int) $tenant->id, 'saas');
+            }
+            \App\Services\DashboardCacheService::invalidate(0, 'platform');
         });
 
         static::deleted(function (Tenant $tenant) {
             if ($tenant->code === 'fixo-master') {
                 \App\Models\Scopes\TenantScope::clearCache();
             }
+
+            if ($tenant->id) {
+                \App\Support\CatalogCache::bump("tenant_settings:{$tenant->id}");
+                \App\Services\DashboardCacheService::invalidate((int) $tenant->id, 'saas');
+            }
+            \App\Services\DashboardCacheService::invalidate(0, 'platform');
         });
     }
 

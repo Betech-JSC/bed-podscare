@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\SaasInvoice;
 use App\Models\SubscriptionPlan;
+use App\Services\DashboardCacheService;
 use App\Services\QuotaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,28 +32,41 @@ class SaasBillingController extends Controller
             return $this->failure('Không tìm thấy thông tin cửa hàng.', 404);
         }
 
-        $usage = $this->quotaService->getUsage($tenant);
-        $availablePlans = SubscriptionPlan::where('is_active', true)
-            ->where('id', '!=', 'trial')
-            ->orderBy('sort_order')
-            ->get();
+        $payload = DashboardCacheService::remember(
+            'saas',
+            'saas_current',
+            (int) $tenant->id,
+            null,
+            [],
+            60,
+            function () use ($tenant): array {
+                $usage = $this->quotaService->getUsage($tenant);
+                $availablePlans = SubscriptionPlan::where('is_active', true)
+                    ->where('id', '!=', 'trial')
+                    ->orderBy('sort_order')
+                    ->get();
+                $currentPlan = $this->quotaService->resolvePlan($tenant);
 
-        return $this->success([
-            'tenant'          => [
-                'id'             => $tenant->id,
-                'code'           => $tenant->code,
-                'name'           => $tenant->name,
-                'status'         => $tenant->status,
-                'plan'           => $tenant->plan,
-                'expires_at'     => $tenant->expires_at?->toISOString(),
-                'trial_ends_at'  => $tenant->trial_ends_at?->toISOString(),
-                'billing_cycle'  => $tenant->billing_cycle,
-                'days_remaining' => $usage['subscription']['days_remaining'],
-            ],
-            'current_plan'    => $this->quotaService->resolvePlan($tenant),
-            'usage'           => $usage,
-            'available_plans' => $availablePlans,
-        ], 'Lấy thông tin gói dịch vụ thành công.');
+                return [
+                    'tenant'          => [
+                        'id'             => $tenant->id,
+                        'code'           => $tenant->code,
+                        'name'           => $tenant->name,
+                        'status'         => $tenant->status,
+                        'plan'           => $tenant->plan,
+                        'expires_at'     => $tenant->expires_at?->toISOString(),
+                        'trial_ends_at'  => $tenant->trial_ends_at?->toISOString(),
+                        'billing_cycle'  => $tenant->billing_cycle,
+                        'days_remaining' => $usage['subscription']['days_remaining'],
+                    ],
+                    'current_plan'    => $currentPlan ? $currentPlan->toArray() : null,
+                    'usage'           => $usage,
+                    'available_plans' => $availablePlans->toArray(),
+                ];
+            }
+        );
+
+        return $this->success($payload, 'Lấy thông tin gói dịch vụ thành công.');
     }
 
     /**

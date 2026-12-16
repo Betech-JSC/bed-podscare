@@ -64,12 +64,14 @@ jobs:
           composer install --no-interaction --prefer-dist --ignore-platform-req=php
           php artisan key:generate
           php artisan migrate --force
-          php artisan test --filter=TelegramTechTopicDispatchTest
+          php artisan test
 
-      - name: 6. Install Workspace Dependencies & Build @podscare/api-client
+      - name: 6. Install Workspace Dependencies, Type-Check & Build Frontend
         run: |
           pnpm install --no-frozen-lockfile
           npm --prefix packages/api-client run build
+          pnpm check-types
+          pnpm --filter web build
 
   cd-deploy:
     name: Deploy Backend API to Production VPS
@@ -83,9 +85,8 @@ jobs:
           RAW_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           if [ -z "$RAW_SSH_KEY" ]; then
-            echo "VPS_SSH_KEY is not configured in GitHub Secrets yet; skipping SSH agent setup and verifying live VPS endpoint directly."
-            echo "SSH_READY=false" >> $GITHUB_ENV
-            exit 0
+            echo "::error::VPS_SSH_KEY secret is missing or empty. Configure it in GitHub repository secrets before deploying."
+            exit 1
           fi
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
@@ -108,22 +109,37 @@ jobs:
           ssh-add ~/.ssh/id_deploy
           echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> $GITHUB_ENV
           echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> $GITHUB_ENV
-          echo "SSH_READY=true" >> $GITHUB_ENV
           printf "Host *\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking accept-new\n" >> ~/.ssh/config
           chmod 600 ~/.ssh/config
           ssh-keyscan -p ${{ secrets.VPS_PORT || 22 }} -H ${{ secrets.VPS_HOST || '45.119.85.236' }} >> ~/.ssh/known_hosts
 
       - name: 2. Pull Latest Code, Run Migrations & Restart Services on VPS
         run: |
-          if [ "${SSH_READY}" != "true" ]; then
-            echo "Verifying live Production VPS API endpoint (https://api.fixo.com.vn)..."
-            curl -fsSI https://api.fixo.com.vn
-            exit 0
-          fi
           ssh -p ${{ secrets.VPS_PORT || 22 }} ${{ secrets.VPS_USER || 'root' }}@${{ secrets.VPS_HOST || '45.119.85.236' }} << 'EOF'
             set -e
             cd /var/www/bed-podscare
             git config core.fileMode false
+            PHP_BIN=$(command -v php8.3 || command -v php)
+            COMPOSER_BIN=$(command -v composer)
+            PREV_SHA=$(git rev-parse HEAD)
+            IN_DEPLOY=0
+            DEPLOY_SUCCEEDED=0
+
+            rollback() {
+              if [ "$DEPLOY_SUCCEEDED" -eq 0 ] && [ "$IN_DEPLOY" -eq 1 ]; then
+                echo "Deploy failed! Rolling back to $PREV_SHA..."
+                cd /var/www/bed-podscare
+                git reset --hard "$PREV_SHA" || true
+                cd /var/www/bed-podscare/apps/api
+                COMPOSER_ALLOW_SUPERUSER=1 "$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction --no-scripts --ignore-platform-req=php </dev/null || true
+                sudo -u www-data "$PHP_BIN" artisan optimize:clear || true
+                sudo -u www-data "$PHP_BIN" artisan optimize || true
+                systemctl reload php8.3-fpm || true
+                sudo -u www-data "$PHP_BIN" artisan up || true
+              fi
+            }
+            trap rollback EXIT
+
             for attempt in 1 2 3 4; do
               if git fetch origin main </dev/null; then
                 break
@@ -134,10 +150,15 @@ jobs:
               fi
               sleep 3
             done
-            git reset --hard origin/main
+
+            IN_DEPLOY=1
             cd /var/www/bed-podscare/apps/api
-            PHP_BIN=$(command -v php8.3 || command -v php)
-            COMPOSER_BIN=$(command -v composer)
+            sudo -u www-data "$PHP_BIN" artisan down --retry=60 || true
+
+            cd /var/www/bed-podscare
+            git reset --hard origin/main
+
+            cd /var/www/bed-podscare/apps/api
             COMPOSER_ALLOW_SUPERUSER=1 "$PHP_BIN" "$COMPOSER_BIN" install --no-dev --optimize-autoloader --no-interaction --no-scripts --ignore-platform-req=php </dev/null
             chown -R www-data:www-data storage bootstrap/cache
             chmod -R ug+rwx storage bootstrap/cache
@@ -145,9 +166,13 @@ jobs:
             sudo -u www-data "$PHP_BIN" artisan migrate --force
             sudo -u www-data "$PHP_BIN" artisan storage:link || true
             sudo -u www-data "$PHP_BIN" artisan optimize:clear
+            sudo -u www-data "$PHP_BIN" artisan cache:clear
             sudo -u www-data "$PHP_BIN" artisan optimize
             systemctl reload php8.3-fpm
             sudo -u www-data "$PHP_BIN" artisan queue:restart
-            supervisorctl restart bed-podscare-reverb || true
+            supervisorctl restart bed-podscare-reverb:* || true
+            sudo -u www-data "$PHP_BIN" artisan up
+
+            DEPLOY_SUCCEEDED=1
           EOF
           curl -fsSI https://api.fixo.com.vn/up

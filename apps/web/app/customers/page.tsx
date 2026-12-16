@@ -18,6 +18,7 @@ import {
   normalizePhoneForStorage,
 } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
+import { useDebounce } from '../hooks/useDebounce';
 import { IntakeWizardModal } from '../components/IntakeWizardModal';
 import { customerService } from '@podscare/api-client';
 import { useQuery } from '@tanstack/react-query';
@@ -40,6 +41,7 @@ interface CustomerViewModel {
 export default function CustomersPage() {
   const { toast } = useToast();
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [page, setPage] = useState<number>(1);
   const [perPage, setPerPage] = useState<number | 'all'>(15);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
@@ -55,9 +57,9 @@ export default function CustomersPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['customers', search.trim(), page, perPage],
+    queryKey: ['customers', debouncedSearch.trim(), page, perPage],
     queryFn: async () => {
-      const cleanQuery = sanitizeSearchQuery(search);
+      const cleanQuery = sanitizeSearchQuery(debouncedSearch);
       const res = await customerService.getCustomers({
         q: cleanQuery || undefined,
         page: perPage === 'all' ? 1 : page,
@@ -68,15 +70,29 @@ export default function CustomersPage() {
     },
   });
 
-  // Query chi tiết khách hàng và lịch sử đơn hàng khi mở modal
+  // Query chi tiết khách hàng khi mở modal (chỉ tải 1 lần theo selectedCustomerId)
   const {
     data: customerDetailData,
     isLoading: isLoadingDetail,
   } = useQuery({
-    queryKey: ['customerDetail', selectedCustomerId, ordersPage, ordersPerPage],
+    queryKey: ['customerDetail', selectedCustomerId],
     queryFn: async () => {
       if (!selectedCustomerId) return null;
-      const res = await customerService.getCustomerById(selectedCustomerId, {
+      const res = await customerService.getCustomerById(selectedCustomerId);
+      return res?.data || res;
+    },
+    enabled: Boolean(selectedCustomerId),
+  });
+
+  // P1-1: Tách query lịch sử đơn hàng của khách sang GET /api/v1/customers/{id}/orders (phân trang server-side đầy đủ)
+  const {
+    data: customerOrdersData,
+    isLoading: isLoadingCustomerOrders,
+  } = useQuery({
+    queryKey: ['customerOrders', selectedCustomerId, ordersPage, ordersPerPage],
+    queryFn: async () => {
+      if (!selectedCustomerId) return null;
+      const res = await customerService.getCustomerOrders(selectedCustomerId, {
         page: ordersPerPage === 'all' ? 1 : ordersPage,
         per_page: ordersPerPage,
         all: ordersPerPage === 'all' ? true : undefined,
@@ -175,8 +191,40 @@ export default function CustomersPage() {
     return fromList?.raw || fromList;
   }, [selectedCustomerId, customers, customerDetailData]);
 
-  // Phân trang cho danh sách đơn hàng trong Modal Chi tiết Khách hàng
+  // Phân trang server-side cho danh sách đơn hàng trong Modal Chi tiết Khách hàng (GET /customers/{id}/orders)
   const modalOrdersPagination = useMemo(() => {
+    const ordersPayload = (customerOrdersData as any)?.data ?? customerOrdersData;
+    const hasDedicatedOrders =
+      customerOrdersData !== undefined && customerOrdersData !== null;
+
+    if (hasDedicatedOrders) {
+      const items = Array.isArray(ordersPayload)
+        ? ordersPayload
+        : Array.isArray(ordersPayload?.data)
+        ? ordersPayload.data
+        : [];
+      const metaSource =
+        !Array.isArray(customerOrdersData) && (customerOrdersData as any)?.current_page
+          ? (customerOrdersData as any)
+          : !Array.isArray(ordersPayload) && ordersPayload?.current_page
+          ? ordersPayload
+          : null;
+      const totalOrders = Number(
+        metaSource?.total ??
+          activeCustomer?.repair_orders_total ??
+          activeCustomer?.repair_orders_count ??
+          items.length
+      );
+      return {
+        items,
+        currentPage: Number(metaSource?.current_page ?? (ordersPerPage === 'all' ? 1 : ordersPage)),
+        lastPage: Number(metaSource?.last_page ?? 1),
+        total: totalOrders,
+        from: metaSource?.from ?? (items.length > 0 ? 1 : 0),
+        to: metaSource?.to ?? items.length,
+      };
+    }
+
     const rawList: any[] = activeCustomer?.repair_orders || activeCustomer?.repairOrders || [];
     const serverMeta = activeCustomer?.orders_pagination;
 
@@ -192,33 +240,19 @@ export default function CustomersPage() {
       };
     }
 
-    const totalOrders = rawList.length;
-    if (ordersPerPage === 'all') {
-      return {
-        items: rawList,
-        currentPage: 1,
-        lastPage: 1,
-        total: totalOrders,
-        from: totalOrders > 0 ? 1 : 0,
-        to: totalOrders,
-      };
-    }
-
-    const size = Number(ordersPerPage) || 15;
-    const lastP = Math.max(1, Math.ceil(totalOrders / size));
-    const safePage = Math.min(ordersPage, lastP);
-    const startIdx = (safePage - 1) * size;
-    const sliced = rawList.slice(startIdx, startIdx + size);
-
+    const totalOrders = Number(activeCustomer?.repair_orders_total ?? rawList.length);
     return {
-      items: sliced,
-      currentPage: safePage,
-      lastPage: lastP,
+      items: rawList,
+      currentPage: ordersPerPage === 'all' ? 1 : ordersPage,
+      lastPage:
+        ordersPerPage === 'all'
+          ? 1
+          : Math.max(1, Math.ceil(totalOrders / (Number(ordersPerPage) || 15))),
       total: totalOrders,
-      from: totalOrders > 0 ? startIdx + 1 : 0,
-      to: totalOrders > 0 ? startIdx + sliced.length : 0,
+      from: rawList.length > 0 ? 1 : 0,
+      to: rawList.length,
     };
-  }, [activeCustomer, ordersPage, ordersPerPage]);
+  }, [customerOrdersData, activeCustomer, ordersPage, ordersPerPage]);
 
   // Tính số liệu cho modal chi tiết
   const detailStats = useMemo(() => {
@@ -236,7 +270,8 @@ export default function CustomersPage() {
     const now = Date.now();
     const activeWCount = warrantiesList.filter((w: any) => {
       if (w.status === 'voided') return false;
-      if (w.expires_at) return new Date(w.expires_at).getTime() >= now;
+      const expiry = w.end_date ?? w.expires_at;
+      if (expiry) return new Date(expiry).getTime() >= now;
       return true;
     }).length;
 
@@ -378,7 +413,7 @@ export default function CustomersPage() {
         </div>
 
         {/* Panel danh sách Compact Dense List */}
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
           <FilterBar
             searchValue={search}
             onSearchChange={(val: string) => {
@@ -401,7 +436,7 @@ export default function CustomersPage() {
             <>
               <div
                 data-testid="compact-customer-list"
-                className="mt-3 border border-[#e5ece8] rounded-[8px] overflow-hidden divide-y divide-[#edf1ee] bg-white shadow-xs"
+                className="mt-3 border border-[#e5ece8] rounded-[8px] overflow-hidden divide-y divide-[#edf1ee] bg-white shadow-card"
               >
                 {customers.map((c) => (
                   <div
@@ -785,7 +820,7 @@ export default function CustomersPage() {
                       setOrdersPerPage(val);
                       setOrdersPage(1);
                     }}
-                    isLoading={isLoadingDetail}
+                    isLoading={isLoadingDetail || isLoadingCustomerOrders}
                   />
                 </>
               )}

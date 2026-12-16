@@ -64,7 +64,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               <button
                 type="button"
                 onClick={onOpenVideo}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-[48px] px-5 rounded-[9px] border border-[#ccd5d1] bg-white text-[#263631] text-[14px] font-bold hover:bg-[#f6f8f6] hover:border-[#176b58] transition-all shadow-xs"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-[48px] px-5 rounded-[9px] border border-[#ccd5d1] bg-white text-[#263631] text-[14px] font-bold hover:bg-[#f6f8f6] hover:border-[#176b58] transition-all shadow-card"
               >
                 <Icon name="play" size={14} className="text-[#176b58]" />
                 <span>Xem video giới thiệu</span>

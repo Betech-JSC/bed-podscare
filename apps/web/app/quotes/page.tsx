@@ -15,17 +15,18 @@ import {
   EmptyState,
   FilterBar,
   PaginationBar,
+  resolveOrderStatus,
   sanitizeInputLive,
   sanitizeSearchQuery,
-  matchesPhoneFlexible,
 } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
 import { usePodsCare } from '../providers';
+import { useDebounce } from '../hooks/useDebounce';
 import type { RepairOrder } from '@podscare/types';
 
 export default function QuotesPage() {
   const { toast } = useToast();
-  const { orders, invalidateOrders } = usePodsCare();
+  const { branchId, invalidateOrders } = usePodsCare();
 
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
@@ -39,23 +40,60 @@ export default function QuotesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [page, setPage] = useState<number>(1);
   const [perPage, setPerPage] = useState<number | 'all'>(15);
 
   useEffect(() => {
     setPage(1);
-  }, [search, filterStatus]);
+  }, [debouncedSearch, filterStatus]);
 
-  // Fetch real quotes list from API
+  const filterStatusToBackend = (statusLabel: string): string => {
+    if (statusLabel === 'Chờ khách duyệt') return 'waiting_approval';
+    if (statusLabel === 'Đang kiểm tra') return 'inspecting';
+    if (statusLabel === 'Tiếp nhận mới') return 'received';
+    return 'quote_candidates';
+  };
+
+  // Server-side paginated candidate orders waiting for quote / approval (mặc định per_page=15)
+  const {
+    data: ordersPageData,
+    isLoading: isOrdersLoading,
+    refetch: refetchCandidateOrders,
+  } = useQuery({
+    queryKey: ['quote-candidate-orders', branchId, filterStatus, debouncedSearch, page, perPage],
+    queryFn: async () => {
+      const cleanQ = sanitizeSearchQuery(debouncedSearch);
+      const params: Record<string, any> = {
+        status: filterStatusToBackend(filterStatus),
+        page: perPage === 'all' ? 1 : page,
+        per_page: perPage,
+        date_filter: 'all',
+      };
+      if (perPage === 'all') {
+        params.all = true;
+      }
+      if (branchId && branchId !== 'all') {
+        params.branch_id = branchId;
+      }
+      if (cleanQ) {
+        params.q = cleanQ;
+      }
+      const res = await repairService.getRepairs(params);
+      return res?.data || res;
+    },
+  });
+
+  // Fetch pending quotes from API (bounded per_page=50, no all=true)
   const {
     data: quotes = [],
     isLoading: isQuotesLoading,
     refetch: refetchQuotes,
   } = useQuery({
-    queryKey: ['quotes'],
+    queryKey: ['quotes', 'pending'],
     queryFn: async () => {
-      const res = await quoteService.getQuotes({ per_page: 'all', all: true });
+      const res = await quoteService.getQuotes({ status: 'pending', page: 1, per_page: 50 });
       const raw = res?.data;
       return Array.isArray(raw)
         ? raw
@@ -63,44 +101,53 @@ export default function QuotesPage() {
     },
   });
 
-  // Orders that are waiting for quote approval or inspection
-  const quoteCandidates = useMemo(() => {
-    const cleanQ = sanitizeSearchQuery(search).toLowerCase();
-    return orders.filter((o) => {
-      const isCandidate = ['Chờ khách duyệt', 'Đang kiểm tra', 'Tiếp nhận mới'].includes(
-        o.status
-      );
-      if (!isCandidate) return false;
-      if (filterStatus !== 'all' && o.status !== filterStatus) return false;
-      if (!cleanQ) return true;
-      return (
-        o.id.toLowerCase().includes(cleanQ) ||
-        o.name.toLowerCase().includes(cleanQ) ||
-        o.phone.toLowerCase().includes(cleanQ) ||
-        matchesPhoneFlexible(o.phone, cleanQ) ||
-        o.device.toLowerCase().includes(cleanQ) ||
-        o.issue.toLowerCase().includes(cleanQ)
-      );
+  const quoteCandidates: RepairOrder[] = useMemo(() => {
+    const rawList = ordersPageData?.data || ordersPageData;
+    if (!Array.isArray(rawList)) return [];
+    return rawList.map((o: any) => {
+      const mappedStatus = resolveOrderStatus(o.status);
+      return {
+        id: o.order_code || String(o.id),
+        name: o.customer?.name || 'Khách lẻ',
+        phone: o.customer?.phone || '',
+        deviceCategory: o.device_model?.category || 'AirPods',
+        device: o.device_model?.name || 'AirPods',
+        serial: o.serial_number || 'Chưa cập nhật',
+        issue: o.issue_description || 'Kiểm tra',
+        status: mappedStatus.label,
+        statusType: mappedStatus.type,
+        price: Number(o.total_price) || Number(o.estimated_price) || 0,
+        priceNote: o.price_note || o.priceNote || '',
+        tech: o.technician?.name || 'Chưa phân công',
+        date: o.created_at
+          ? new Intl.DateTimeFormat('vi-VN').format(new Date(o.created_at))
+          : 'Hôm nay',
+        branch: o.branch?.name || 'Chi nhánh FIXO',
+        branchId: o.branch_id || o.branch?.id || 1,
+      };
     });
-  }, [orders, search, filterStatus]);
+  }, [ordersPageData]);
 
-  const total = quoteCandidates.length;
-  const numericPerPage = perPage === 'all' ? Math.max(1, total) : perPage;
-  const lastPage = perPage === 'all' ? 1 : Math.max(1, Math.ceil(total / numericPerPage));
-  const currentPage = Math.min(page, lastPage);
-  const from = total === 0 ? 0 : perPage === 'all' ? 1 : (currentPage - 1) * numericPerPage + 1;
+  const total = Number(ordersPageData?.total ?? quoteCandidates.length) || 0;
+  const numericPerPage = perPage === 'all' ? Math.max(1, total) : Number(perPage) || 15;
+  const lastPage =
+    perPage === 'all'
+      ? 1
+      : Math.max(1, Number(ordersPageData?.last_page ?? Math.ceil(total / numericPerPage)));
+  const currentPage =
+    perPage === 'all'
+      ? 1
+      : Math.min(Math.max(1, Number(ordersPageData?.current_page ?? page)), lastPage);
+  const from =
+    total === 0
+      ? 0
+      : Number(ordersPageData?.from ?? (perPage === 'all' ? 1 : (currentPage - 1) * numericPerPage + 1));
   const to =
     total === 0
       ? 0
-      : perPage === 'all'
-      ? total
-      : Math.min(total, currentPage * numericPerPage);
+      : Number(ordersPageData?.to ?? (perPage === 'all' ? total : Math.min(total, currentPage * numericPerPage)));
 
-  const paginatedQuotes = useMemo(() => {
-    if (perPage === 'all') return quoteCandidates;
-    const start = (currentPage - 1) * numericPerPage;
-    return quoteCandidates.slice(start, start + numericPerPage);
-  }, [quoteCandidates, perPage, currentPage, numericPerPage]);
+  const paginatedQuotes = quoteCandidates;
 
   const normalizeVndPrice = (raw: unknown): number => {
     const val = Number(raw) || 0;
@@ -130,6 +177,17 @@ export default function QuotesPage() {
     setQuoteAmount(normalizedPrice > 1 ? normalizedPrice : '');
     setQuoteNote(order.priceNote || '');
     setQuoteModalOpen(true);
+
+    // Lazy-fetch chi tiết đơn đầy đủ (GET /api/v1/orders/{id}) để lấy price_note nếu list slim không có
+    repairService
+      .getRepairById(order.id)
+      .then((res) => {
+        const raw = res?.data || res;
+        if (raw?.price_note) {
+          setQuoteNote((prev) => prev || raw.price_note);
+        }
+      })
+      .catch(() => {});
   };
 
   const openRejectModal = (order: RepairOrder) => {
@@ -172,7 +230,7 @@ export default function QuotesPage() {
       });
 
       await invalidateOrders();
-      await refetchQuotes();
+      await Promise.all([refetchQuotes(), refetchCandidateOrders()]);
       toast(`Đã lưu báo giá cho đơn ${selectedOrder.id}`, 'success');
       setQuoteModalOpen(false);
       setSelectedOrder(null);
@@ -196,7 +254,7 @@ export default function QuotesPage() {
         await repairService.transition(order.id, { transition: 'waiting_tech' });
       }
       await invalidateOrders();
-      await refetchQuotes();
+      await Promise.all([refetchQuotes(), refetchCandidateOrders()]);
       toast(
         `Khách hàng đã đồng ý báo giá đơn ${order.id} · Sẵn sàng chuyển kỹ thuật`,
         'success'
@@ -231,7 +289,7 @@ export default function QuotesPage() {
         });
       }
       await invalidateOrders();
-      await refetchQuotes();
+      await Promise.all([refetchQuotes(), refetchCandidateOrders()]);
       toast(`Đã ghi nhận khách hàng từ chối đơn ${rejectOrder.id}`, 'success');
       setRejectModalOpen(false);
       setRejectOrder(null);
@@ -266,6 +324,7 @@ export default function QuotesPage() {
             icon="refresh"
             onClick={() => {
               invalidateOrders();
+              refetchCandidateOrders();
               refetchQuotes();
             }}
           >
@@ -273,7 +332,7 @@ export default function QuotesPage() {
           </Button>
         </div>
 
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex-1 min-w-[260px]">
               <FilterBar
@@ -292,7 +351,7 @@ export default function QuotesPage() {
             </div>
           </div>
 
-          {isQuotesLoading && quoteCandidates.length === 0 ? (
+          {(isOrdersLoading || isQuotesLoading) && quoteCandidates.length === 0 ? (
             <TableSkeleton rows={4} cols={6} />
           ) : quoteCandidates.length === 0 ? (
             <EmptyState
@@ -386,7 +445,7 @@ export default function QuotesPage() {
       </div>
 
       {/* Quote Modal */}
-      {selectedOrder && (
+      {quoteModalOpen && selectedOrder && (
         <Modal
           isOpen={quoteModalOpen}
           onClose={() => setQuoteModalOpen(false)}
@@ -436,7 +495,7 @@ export default function QuotesPage() {
       )}
 
       {/* Reject Quote Modal */}
-      {rejectOrder && (
+      {rejectModalOpen && rejectOrder && (
         <Modal
           isOpen={rejectModalOpen}
           onClose={() => setRejectModalOpen(false)}

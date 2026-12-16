@@ -24,10 +24,11 @@ class QuoteController extends Controller
     {
         $user = $request->user();
         $query = RepairQuote::with([
-            'repairOrder.customer',
-            'repairOrder.deviceModel',
-            'repairOrder.branch',
-            'items',
+            'repairOrder:id,order_code,customer_id,device_model_id,branch_id,status,serial_number,issue_description',
+            'repairOrder.customer:id,name,phone',
+            'repairOrder.deviceModel:id,name,category',
+            'repairOrder.branch:id,name,code',
+            'items:id,quote_id,service_id,part_id,description,quantity,unit_price,amount',
             'sentByUser:id,name',
         ]);
 
@@ -137,7 +138,7 @@ class QuoteController extends Controller
             ], 'Lấy danh sách báo giá thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $quotes = $query->latest('id')->paginate($perPage);
 
         return $this->success($quotes, 'Lấy danh sách báo giá thành công.');

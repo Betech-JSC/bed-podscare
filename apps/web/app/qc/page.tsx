@@ -24,7 +24,7 @@ function QCInspectionPageContent() {
   const targetOrderId = searchParams.get('id') || searchParams.get('order_id');
   const autoOpenedOrderIdRef = useRef<string | null>(null);
   const { toast } = useToast();
-  const { orders, branchId, invalidateOrders } = usePodsCare();
+  const { branchId, invalidateOrders } = usePodsCare();
 
   const [selectedOrder, setSelectedOrder] = useState<RepairOrder | null>(null);
   const [inspectModalOpen, setInspectModalOpen] = useState(false);
@@ -48,16 +48,19 @@ function QCInspectionPageContent() {
     setHistoryPage(1);
   }, [branchId]);
 
-  // Nạp trực tiếp các đơn chờ QC (status: 'waiting_qc') từ server với per_page: 'all'
+  // Nạp các đơn chờ QC (status: 'waiting_qc') theo phân trang server-side (mặc định per_page=15)
   const { data: apiPendingQcData, isLoading: isPendingQcLoading, refetch: refetchPendingQc } = useQuery({
-    queryKey: ['qc-pending-orders', branchId],
+    queryKey: ['qc-pending-orders', branchId, pendingPage, pendingPerPage],
     queryFn: async () => {
       const params: Record<string, any> = {
         status: 'waiting_qc',
-        per_page: 'all',
-        all: true,
+        page: pendingPerPage === 'all' ? 1 : pendingPage,
+        per_page: pendingPerPage,
         date_filter: 'all',
       };
+      if (pendingPerPage === 'all') {
+        params.all = true;
+      }
       if (branchId && branchId !== 'all') {
         params.branch_id = branchId;
       }
@@ -66,15 +69,19 @@ function QCInspectionPageContent() {
     },
   });
 
-  // Nạp độc lập danh sách lịch sử đơn hàng đã qua kiểm định QC (ready_for_return, waiting_pickup, rework_needed, completed) trong 30 ngày gần nhất
+  // Nạp danh sách lịch sử đơn hàng đã qua kiểm định QC theo phân trang server-side (mặc định per_page=15)
   const { data: apiQcOrdersData, isLoading: isHistoryQcLoading, refetch: refetchHistoryQc } = useQuery({
-    queryKey: ['qc-orders', branchId],
+    queryKey: ['qc-orders', branchId, historyPage, historyPerPage],
     queryFn: async () => {
       const params: Record<string, any> = {
         statuses: 'ready_for_return,waiting_pickup,rework_needed,completed',
-        per_page: 250,
+        page: historyPerPage === 'all' ? 1 : historyPage,
+        per_page: historyPerPage,
         date_filter: '30_days',
       };
+      if (historyPerPage === 'all') {
+        params.all = true;
+      }
       if (branchId && branchId !== 'all') {
         params.branch_id = branchId;
       }
@@ -117,97 +124,57 @@ function QCInspectionPageContent() {
     };
   };
 
-  const mergedOrders: RepairOrder[] = useMemo(() => {
-    const raw = apiQcOrdersData?.data || apiQcOrdersData;
-    const apiList = Array.isArray(raw) ? raw : [];
-    const mappedApi: RepairOrder[] = apiList.map(mapRawOrderToRepairOrder);
-
+  const qcOrders: RepairOrder[] = useMemo(() => {
     const rawPending = apiPendingQcData?.data || apiPendingQcData;
     const pendingList = Array.isArray(rawPending) ? rawPending : [];
-    const mappedPending: RepairOrder[] = pendingList.map(mapRawOrderToRepairOrder);
+    return pendingList.map(mapRawOrderToRepairOrder);
+  }, [apiPendingQcData]);
 
-    if (mappedApi.length === 0 && mappedPending.length === 0) {
-      return orders;
-    }
+  const pastQcOrders: RepairOrder[] = useMemo(() => {
+    const rawHistory = apiQcOrdersData?.data || apiQcOrdersData;
+    const historyList = Array.isArray(rawHistory) ? rawHistory : [];
+    return historyList.map(mapRawOrderToRepairOrder);
+  }, [apiQcOrdersData]);
 
-    const byId = new Map<string, RepairOrder>();
-    orders.forEach((o) => byId.set(String(o.id), o));
-    mappedApi.forEach((o) => {
-      const existing = byId.get(String(o.id));
-      byId.set(String(o.id), existing ? { ...existing, ...o } : o);
-    });
-    mappedPending.forEach((o) => {
-      const existing = byId.get(String(o.id));
-      byId.set(String(o.id), existing ? { ...existing, ...o } : o);
-    });
-    return Array.from(byId.values());
-  }, [apiQcOrdersData, apiPendingQcData, orders]);
+  // Server-side pagination metadata for Pending QC
+  const pendingTotal = Number(apiPendingQcData?.total ?? qcOrders.length) || 0;
+  const pendingLastPage =
+    pendingPerPage === 'all'
+      ? 1
+      : Math.max(1, Number(apiPendingQcData?.last_page ?? Math.ceil(pendingTotal / Math.max(1, Number(pendingPerPage) || 15))));
+  const pendingCurrentPage =
+    pendingPerPage === 'all'
+      ? 1
+      : Math.min(Math.max(1, Number(apiPendingQcData?.current_page ?? pendingPage)), pendingLastPage);
+  const pendingFrom =
+    pendingTotal === 0
+      ? 0
+      : Number(apiPendingQcData?.from ?? (pendingPerPage === 'all' ? 1 : (pendingCurrentPage - 1) * (Number(pendingPerPage) || 15) + 1));
+  const pendingTo =
+    pendingTotal === 0
+      ? 0
+      : Number(apiPendingQcData?.to ?? (pendingPerPage === 'all' ? pendingTotal : Math.min(pendingTotal, pendingCurrentPage * (Number(pendingPerPage) || 15))));
+  const paginatedQcOrders = qcOrders;
 
-  // Orders waiting for QC inspection
-  const qcOrders = mergedOrders.filter((o) => o.status === 'Chờ QC');
-  const pastQcOrders = mergedOrders.filter((o) =>
-    ['Sẵn sàng trả', 'Cần sửa lại', 'Hoàn tất'].includes(o.status)
-  );
-
-  // Pagination calculation for Pending QC
-  const pendingTotal = qcOrders.length;
-  const pendingLastPage = useMemo(() => {
-    if (pendingPerPage === 'all') return 1;
-    const size = Math.max(1, Number(pendingPerPage) || 15);
-    return Math.max(1, Math.ceil(pendingTotal / size));
-  }, [pendingPerPage, pendingTotal]);
-  const pendingCurrentPage = useMemo(() => {
-    if (pendingPerPage === 'all') return 1;
-    return Math.min(Math.max(1, pendingPage), pendingLastPage);
-  }, [pendingPerPage, pendingPage, pendingLastPage]);
-  const pendingFrom = useMemo(() => {
-    if (pendingTotal === 0) return 0;
-    if (pendingPerPage === 'all') return 1;
-    const size = Math.max(1, Number(pendingPerPage) || 15);
-    return (pendingCurrentPage - 1) * size + 1;
-  }, [pendingTotal, pendingPerPage, pendingCurrentPage]);
-  const pendingTo = useMemo(() => {
-    if (pendingTotal === 0) return 0;
-    if (pendingPerPage === 'all') return pendingTotal;
-    const size = Math.max(1, Number(pendingPerPage) || 15);
-    return Math.min(pendingTotal, pendingCurrentPage * size);
-  }, [pendingTotal, pendingPerPage, pendingCurrentPage]);
-  const paginatedQcOrders = useMemo(() => {
-    if (pendingPerPage === 'all') return qcOrders;
-    const size = Math.max(1, Number(pendingPerPage) || 15);
-    const start = Math.max(0, (pendingCurrentPage - 1) * size);
-    return qcOrders.slice(start, start + size);
-  }, [qcOrders, pendingPerPage, pendingCurrentPage]);
-
-  // Pagination calculation for Past QC History
-  const historyTotal = pastQcOrders.length;
-  const historyLastPage = useMemo(() => {
-    if (historyPerPage === 'all') return 1;
-    const size = Math.max(1, Number(historyPerPage) || 15);
-    return Math.max(1, Math.ceil(historyTotal / size));
-  }, [historyPerPage, historyTotal]);
-  const historyCurrentPage = useMemo(() => {
-    if (historyPerPage === 'all') return 1;
-    return Math.min(Math.max(1, historyPage), historyLastPage);
-  }, [historyPerPage, historyPage, historyLastPage]);
-  const historyFrom = useMemo(() => {
-    if (historyTotal === 0) return 0;
-    if (historyPerPage === 'all') return 1;
-    const size = Math.max(1, Number(historyPerPage) || 15);
-    return (historyCurrentPage - 1) * size + 1;
-  }, [historyTotal, historyPerPage, historyCurrentPage]);
-  const historyTo = useMemo(() => {
-    if (historyTotal === 0) return 0;
-    if (historyPerPage === 'all') return historyTotal;
-    const size = Math.max(1, Number(historyPerPage) || 15);
-    return Math.min(historyTotal, historyCurrentPage * size);
-  }, [historyTotal, historyPerPage, historyCurrentPage]);
-  const paginatedPastQcOrders = useMemo(() => {
-    if (historyPerPage === 'all') return pastQcOrders;
-    const size = Math.max(1, Number(historyPerPage) || 15);
-    const start = Math.max(0, (historyCurrentPage - 1) * size);
-    return pastQcOrders.slice(start, start + size);
-  }, [pastQcOrders, historyPerPage, historyCurrentPage]);
+  // Server-side pagination metadata for Past QC History
+  const historyTotal = Number(apiQcOrdersData?.total ?? pastQcOrders.length) || 0;
+  const historyLastPage =
+    historyPerPage === 'all'
+      ? 1
+      : Math.max(1, Number(apiQcOrdersData?.last_page ?? Math.ceil(historyTotal / Math.max(1, Number(historyPerPage) || 15))));
+  const historyCurrentPage =
+    historyPerPage === 'all'
+      ? 1
+      : Math.min(Math.max(1, Number(apiQcOrdersData?.current_page ?? historyPage)), historyLastPage);
+  const historyFrom =
+    historyTotal === 0
+      ? 0
+      : Number(apiQcOrdersData?.from ?? (historyPerPage === 'all' ? 1 : (historyCurrentPage - 1) * (Number(historyPerPage) || 15) + 1));
+  const historyTo =
+    historyTotal === 0
+      ? 0
+      : Number(apiQcOrdersData?.to ?? (historyPerPage === 'all' ? historyTotal : Math.min(historyTotal, historyCurrentPage * (Number(historyPerPage) || 15))));
+  const paginatedPastQcOrders = pastQcOrders;
 
   const defaultQcCriteria = [
     'Chức năng âm thanh hai bên cân bằng, không rè âm',
@@ -225,6 +192,18 @@ function QCInspectionPageContent() {
     setQcNotes('');
     setInspectModalOpen(true);
     setLoadingCriteria(true);
+
+    // Lazy-fetch chi tiết đơn đầy đủ (GET /api/v1/orders/{id}) song song với checklist template
+    repairService
+      .getRepairById(order.id)
+      .then((detailRes) => {
+        const raw = detailRes?.data || detailRes;
+        if (raw) {
+          const full = mapRawOrderToRepairOrder(raw);
+          setSelectedOrder((prev) => (prev && String(prev.id) === String(full.id) ? { ...prev, ...full } : prev));
+        }
+      })
+      .catch(() => {});
 
     try {
       const deviceId = order.device_id || order.device_model_id;
@@ -263,12 +242,28 @@ function QCInspectionPageContent() {
     if (autoOpenedOrderIdRef.current === targetOrderId) return;
     const matchedOrder =
       qcOrders.find((o) => String(o.id) === String(targetOrderId)) ||
-      mergedOrders.find((o) => String(o.id) === String(targetOrderId));
+      pastQcOrders.find((o) => String(o.id) === String(targetOrderId));
     if (matchedOrder) {
       autoOpenedOrderIdRef.current = targetOrderId;
       openInspectModal(matchedOrder);
+      return;
     }
-  }, [targetOrderId, qcOrders, mergedOrders]);
+    let active = true;
+    repairService
+      .getRepairById(targetOrderId)
+      .then((res) => {
+        if (!active) return;
+        const raw = res?.data || res;
+        if (raw) {
+          autoOpenedOrderIdRef.current = targetOrderId;
+          openInspectModal(mapRawOrderToRepairOrder(raw));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [targetOrderId, qcOrders, pastQcOrders]);
 
   const handleToggleCrit = (crit: string) => {
     setCheckedItems((prev) => ({
@@ -365,14 +360,14 @@ function QCInspectionPageContent() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="font-heading font-bold text-base text-[#1c302b] m-0">
-                Đơn hàng chờ kiểm định ({qcOrders.length})
+                Đơn hàng chờ kiểm định ({pendingTotal})
               </h2>
               <p className="text-xs text-[#89958f] mt-0.5 mb-0">
                 Được kỹ thuật viên báo hoàn tất, cần kiểm tra tiêu chuẩn xuất xưởng theo dòng máy.
               </p>
             </div>
             <span className="text-xs font-bold text-[#176b58] bg-[#eaf4ef] px-2.5 py-1 rounded-[10px]">
-              {qcOrders.length} máy chờ duyệt
+              {pendingTotal} máy chờ duyệt
             </span>
           </div>
 
@@ -382,7 +377,7 @@ function QCInspectionPageContent() {
                 {paginatedQcOrders.map((order) => (
                   <div
                     key={order.id}
-                    className="bg-white border border-[#e5ece8] rounded-[10px] p-4 flex flex-col justify-between shadow-xs hover:border-[#b8d0c1] transition-all"
+                    className="bg-white border border-[#e5ece8] rounded-[10px] p-4 flex flex-col justify-between shadow-card hover:border-[#b8d0c1] transition-all"
                   >
                     <div>
                       <div className="flex justify-between items-center mb-2">

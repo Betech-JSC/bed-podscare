@@ -73,7 +73,7 @@ class TenantWelcomeMail extends Mailable
             ->format('d/m/Y');
 
         $baseUrl = $dashboardUrl
-            ?: (string) (config('app.frontend_url') ?: env('FRONTEND_URL') ?: config('app.url', 'https://fixo.com.vn'));
+            ?: (string) (config('app.frontend_url') ?: config('app.url', 'https://fixo.com.vn'));
 
         $this->dashboardUrl = str_ends_with(rtrim($baseUrl, '/'), '/login')
             ? rtrim($baseUrl, '/')

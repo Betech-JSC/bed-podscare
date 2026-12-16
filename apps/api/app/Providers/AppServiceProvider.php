@@ -47,8 +47,9 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Database\Eloquent\Model::preventLazyLoading(! $this->app->isProduction());
         \Laravel\Sanctum\Sanctum::usePersonalAccessTokenModel(\App\Models\PersonalAccessToken::class);
-        \App\Models\Scopes\TenantScope::clearCache();
-        \App\Models\SystemSetting::clearCache();
+        \App\Models\Scopes\TenantScope::clearMemoryCache();
+        \App\Models\SystemSetting::clearMemoryCache();
+        \App\Services\QuotaService::clearMemoryCache();
 
         // Đăng ký endpoint xác thực kênh private-* WebSocket tại /api/v1/broadcasting/auth với Sanctum Bearer Token
         // (bổ sung song song với /broadcasting/auth đã cấu hình trong bootstrap/app.php)

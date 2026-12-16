@@ -156,7 +156,7 @@ export default function SubscriptionPage() {
                   )
                 }
                 icon={<Icon name="spark" size={14} />}
-                className="text-xs font-bold shadow-xs"
+                className="text-xs font-bold shadow-card"
               >
                 Nâng cấp ngay
               </Button>
@@ -167,7 +167,7 @@ export default function SubscriptionPage() {
         {/* Loading / Error States */}
         {loading && !data ? (
           <div className="py-20 text-center bg-white rounded-[16px] border border-[#e5ece8]">
-            <div className="w-10 h-10 rounded-full border-3 border-[#176b58]/20 border-t-[#176b58] animate-spin mx-auto mb-3" />
+            <div className="w-10 h-10 rounded-full border-[3px] border-[#176b58]/20 border-t-[#176b58] animate-spin mx-auto mb-3" />
             <p className="text-sm font-semibold text-[#1c302b]">
               Đang tải thông tin gói cước và hạn mức...
             </p>
@@ -186,11 +186,11 @@ export default function SubscriptionPage() {
         ) : (
           <>
             {/* 1. Header Card: Current Subscription Status */}
-            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-xs">
+            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-card">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 {/* Left: Plan & Tenant Status */}
                 <div className="flex items-start gap-4">
-                  <div className="w-14 h-14 rounded-[14px] bg-[#eaf4ef] text-[#176b58] grid place-items-center flex-none shadow-xs border border-[#cde3d6]">
+                  <div className="w-14 h-14 rounded-[14px] bg-[#eaf4ef] text-[#176b58] grid place-items-center flex-none shadow-card border border-[#cde3d6]">
                     <Icon name="spark" size={28} />
                   </div>
                   <div>
@@ -229,7 +229,7 @@ export default function SubscriptionPage() {
                         : 'bg-[#f7faf8] border-[#d6e8de] text-[#176b58]'
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-full bg-white grid place-items-center shadow-xs flex-none">
+                    <div className="w-9 h-9 rounded-full bg-white grid place-items-center shadow-card flex-none">
                       <Icon name="clock" size={18} />
                     </div>
                     <div>
@@ -311,7 +311,7 @@ export default function SubscriptionPage() {
             </div>
 
             {/* 2. Quota Usage Progress Bars */}
-            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-xs">
+            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-card">
               <QuotaProgressBars
                 branches={data?.usage?.branches}
                 users={data?.usage?.users}
@@ -320,7 +320,7 @@ export default function SubscriptionPage() {
             </div>
 
             {/* 3. Pricing Plan Grid for Upgrade / Renewal */}
-            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-xs">
+            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-card">
               <PricingPlanGrid
                 currentPlanId={currentPlanId}
                 onSelectPlan={handleOpenPayment}

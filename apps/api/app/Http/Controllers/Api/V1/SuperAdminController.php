@@ -10,6 +10,7 @@ use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Services\DashboardCacheService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -68,14 +69,33 @@ class SuperAdminController extends Controller
      */
     public function dashboardStats(Request $request): JsonResponse
     {
-        $stats = [
-            'total_tenants'       => Tenant::count(),
-            'active_tenants'      => Tenant::where('status', 'active')->count(),
-            'pending_tenants'     => Tenant::where('status', 'pending')->count(),
-            'suspended_tenants'   => Tenant::where('status', 'suspended')->count(),
-            'total_branches'      => Branch::withoutGlobalScope(TenantScope::class)->count(),
-            'total_repair_orders' => RepairOrder::withoutGlobalScope(TenantScope::class)->count(),
-        ];
+        $stats = DashboardCacheService::remember(
+            'platform',
+            'platform_dashboard_stats',
+            0,
+            null,
+            [],
+            60,
+            function (): array {
+                $tenantStats = Tenant::query()
+                    ->selectRaw("
+                        COUNT(*) as total_tenants,
+                        SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_tenants,
+                        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_tenants,
+                        SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) as suspended_tenants
+                    ")
+                    ->first();
+
+                return [
+                    'total_tenants'       => (int) ($tenantStats->total_tenants ?? 0),
+                    'active_tenants'      => (int) ($tenantStats->active_tenants ?? 0),
+                    'pending_tenants'     => (int) ($tenantStats->pending_tenants ?? 0),
+                    'suspended_tenants'   => (int) ($tenantStats->suspended_tenants ?? 0),
+                    'total_branches'      => Branch::withoutGlobalScope(TenantScope::class)->count(),
+                    'total_repair_orders' => RepairOrder::withoutGlobalScope(TenantScope::class)->count(),
+                ];
+            }
+        );
 
         return $this->success($stats, 'Lấy thống kê nền tảng thành công.');
     }
@@ -134,7 +154,7 @@ class SuperAdminController extends Controller
             ], 'Lấy danh sách gian hàng thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $stores = $query->orderBy('id', 'desc')->paginate($perPage);
         $this->enrichStoresWithActivity($stores->getCollection());
 

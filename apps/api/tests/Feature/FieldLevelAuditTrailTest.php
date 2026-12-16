@@ -267,13 +267,21 @@ class FieldLevelAuditTrailTest extends TestCase
         $this->assertEquals('RepairOrder', $logs1[0]['auditable_type']);
         $this->assertEquals($order->id, $logs1[0]['auditable_id']);
 
-        // 2. Lọc theo has_diff = true
+        // 2. Lọc theo has_diff = true (Wave 1: list trả has_diff=true, chi tiết diff lấy qua GET /audit-logs/{id})
         $resDiff = $this->actingAs($this->adminUser)->getJson('/api/v1/audit-logs?has_diff=true');
         $resDiff->assertOk();
         $diffLogs = $resDiff->json('data.data');
+        $this->assertNotEmpty($diffLogs);
         foreach ($diffLogs as $l) {
-            $hasValues = ! empty($l['old_values']) || ! empty($l['new_values']);
-            $this->assertTrue($hasValues);
+            $this->assertTrue((bool) ($l['has_diff'] ?? false));
+            $this->assertArrayNotHasKey('old_values', $l);
+            $this->assertArrayNotHasKey('new_values', $l);
         }
+
+        $firstId = $diffLogs[0]['id'];
+        $resDetail = $this->actingAs($this->adminUser)->getJson("/api/v1/audit-logs/{$firstId}");
+        $resDetail->assertOk();
+        $detailData = $resDetail->json('data');
+        $this->assertTrue(! empty($detailData['old_values']) || ! empty($detailData['new_values']));
     }
 }

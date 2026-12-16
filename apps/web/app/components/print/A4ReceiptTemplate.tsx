@@ -325,7 +325,7 @@ export const A4ReceiptTemplate: React.FC<A4ReceiptTemplateProps> = ({ order: sin
               </span>
             </div>
             <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[6.5pt]">
-              <div>• <b>Điều kiện bảo hành:</b> Máy còn nguyên tem bảo hành của PodsCare, không có dấu hiệu tẩy xóa, rách rời.</div>
+              <div>• <b>Điều kiện bảo hành:</b> Máy còn nguyên tem bảo hành của FIXO, không có dấu hiệu tẩy xóa, rách rời.</div>
               <div>• <b>Phạm vi áp dụng:</b> Bảo hành đúng hạng mục linh kiện và chức năng đã sửa chữa/thay thế được ghi trên phiếu.</div>
               <div>• <b>Từ chối bảo hành:</b> Các lỗi phát sinh do rơi vỡ, cấn móp, biến dạng vật lý, hoặc chất lỏng/nước xâm nhập.</div>
               <div>• <b>Tra cứu điện tử:</b> Tra cứu tiến độ và bảo hành điện tử realtime qua Số điện thoại hoặc quét mã QR.</div>

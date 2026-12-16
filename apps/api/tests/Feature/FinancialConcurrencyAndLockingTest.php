@@ -332,7 +332,11 @@ class FinancialConcurrencyAndLockingTest extends TestCase
         $this->assertEquals('PC1221026101', $code101);
 
         // Kiểm tra SePay Webhook Idempotency
-        config(['sepay.webhook_secret' => 'test_sepay_secret']);
+        $sepayConfig = \App\Models\SystemSetting::getPlatformSepayConfig();
+        $webhookSecret = ! empty($sepayConfig['webhook_secret'])
+            ? $sepayConfig['webhook_secret']
+            : (! empty($sepayConfig['api_token']) ? $sepayConfig['api_token'] : 'test_sepay_secret');
+        config(['sepay.webhook_secret' => $webhookSecret]);
         $baseExpiry = Carbon::now()->addDays(5);
         $ctx['tenant']->update(['expires_at' => $baseExpiry]);
 
@@ -348,12 +352,13 @@ class FinancialConcurrencyAndLockingTest extends TestCase
 
         $payload = [
             'id'             => 'SEPAY_TX_1001',
+            'transferType'   => 'in',
             'content'        => 'Thanh toan FIXSUB' . $invoice->id,
             'transferAmount' => 299000,
         ];
 
         $wh1 = $this->postJson('/api/v1/webhooks/sepay', $payload, [
-            'Authorization' => 'Apikey test_sepay_secret',
+            'Authorization' => 'Apikey ' . $webhookSecret,
         ]);
         $wh1->assertOk()->assertJsonPath('success', true);
 
@@ -361,7 +366,7 @@ class FinancialConcurrencyAndLockingTest extends TestCase
 
         // Gửi lại webhook trùng mã giao dịch SEPAY_TX_1001
         $wh2 = $this->postJson('/api/v1/webhooks/sepay', $payload, [
-            'Authorization' => 'Apikey test_sepay_secret',
+            'Authorization' => 'Apikey ' . $webhookSecret,
         ]);
         $wh2->assertOk()->assertJsonPath('code', 'ALREADY_PROCESSED');
 

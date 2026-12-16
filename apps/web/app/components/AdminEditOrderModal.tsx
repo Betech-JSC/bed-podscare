@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Modal,
   Button,
@@ -22,6 +22,10 @@ export interface AdminEditOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   order: RepairOrder;
+  isDetailLoading?: boolean;
+  isDetailReady?: boolean;
+  detailError?: string | null;
+  onRetryDetail?: () => void;
   onSuccess?: (updatedOrder: RepairOrder) => void;
 }
 
@@ -29,10 +33,14 @@ export const AdminEditOrderModal: React.FC<AdminEditOrderModalProps> = ({
   isOpen,
   onClose,
   order,
+  isDetailLoading = false,
+  isDetailReady = true,
+  detailError = null,
+  onRetryDetail,
   onSuccess,
 }) => {
   const { toast } = useToast();
-  const { branches } = usePodsCare();
+  const { branches, ensureBranches } = usePodsCare();
 
   const [customerName, setCustomerName] = useState(order.name || '');
   const [customerPhone, setCustomerPhone] = useState(order.phone || '');
@@ -69,30 +77,45 @@ export const AdminEditOrderModal: React.FC<AdminEditOrderModalProps> = ({
   const [technicians, setTechnicians] = useState<UserRecord[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const initializedOrderIdRef = useRef<string | null>(null);
+  const canSubmit = !isSubmitting && !isDetailLoading && isDetailReady && !detailError;
 
-  // Sync state when order prop changes
+  // Reset initialization marker when modal closes
   useEffect(() => {
-    if (order) {
-      setCustomerName(order.name || '');
-      setCustomerPhone(order.phone || '');
-      setSerialNumber(order.serial === 'Chưa cập nhật' ? '' : order.serial || '');
-      setIssueDescription(order.issue || '');
-      setAccessories(order.accessories === 'Không gửi kèm' ? '' : order.accessories || '');
-      setAppearanceNotes(order.appearance || '');
-      setOrderType((order.order_type as any) || (order.orderType as any) || 'in_store');
-      setShippingAddress(order.shipping_address || (order as any).shippingAddress || '');
-      setTotalPrice(normalizeVndPrice(order.total_price !== undefined ? order.total_price : order.price || 0));
-      setSelectedBranchId((order as any).branch_id || (order as any).branchId || 1);
-      setSelectedTechId((order as any).technician_id ? String((order as any).technician_id) : '');
-      setWarrantyDays((order as any).warranty_terms_days || 90);
+    if (!isOpen) {
+      initializedOrderIdRef.current = null;
+      setErrorMsg('');
     }
-  }, [order]);
+  }, [isOpen]);
 
-  // Load technicians list
+  // Initialize form state once per hydrated order.id so background query refetches do not overwrite user input mid-edit
   useEffect(() => {
+    if (!isOpen || !order || isDetailLoading || !isDetailReady || detailError) return;
+    const currentOrderId = String(order.id);
+    if (initializedOrderIdRef.current === currentOrderId) return;
+    initializedOrderIdRef.current = currentOrderId;
+
+    setCustomerName(order.name || '');
+    setCustomerPhone(order.phone || '');
+    setSerialNumber(order.serial === 'Chưa cập nhật' ? '' : order.serial || '');
+    setIssueDescription(order.issue || '');
+    setAccessories(order.accessories === 'Không gửi kèm' ? '' : order.accessories || '');
+    setAppearanceNotes(order.appearance || '');
+    setOrderType((order.order_type as any) || (order.orderType as any) || 'in_store');
+    setShippingAddress(order.shipping_address || (order as any).shippingAddress || '');
+    setTotalPrice(normalizeVndPrice(order.total_price !== undefined ? order.total_price : order.price || 0));
+    setSelectedBranchId((order as any).branch_id || (order as any).branchId || 1);
+    setSelectedTechId((order as any).technician_id ? String((order as any).technician_id) : '');
+    setWarrantyDays((order as any).warranty_terms_days || 90);
+  }, [isOpen, order, isDetailLoading, isDetailReady, detailError]);
+
+  // Load technicians & branches list only when modal is open via lightweight options / dedup catalog
+  useEffect(() => {
+    if (!isOpen) return;
+    void ensureBranches();
     let active = true;
     userService
-      .getUsers({ role: 'technician' })
+      .getOptions({ role: 'technician', is_active: true, limit: 200 })
       .then((res) => {
         if (!active) return;
         const list = Array.isArray(res?.data?.data)
@@ -107,9 +130,12 @@ export const AdminEditOrderModal: React.FC<AdminEditOrderModalProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isOpen, ensureBranches]);
 
   const handleSave = async () => {
+    if (isDetailLoading || !isDetailReady || Boolean(detailError)) {
+      return;
+    }
     const cleanCustomerName = sanitizeSearchQuery(customerName);
     const normalizedCustomerPhone = normalizePhoneForStorage(customerPhone);
 
@@ -196,16 +222,41 @@ export const AdminEditOrderModal: React.FC<AdminEditOrderModalProps> = ({
           <Button
             variant="primary"
             size="md"
-            disabled={isSubmitting}
+            disabled={!canSubmit}
             onClick={handleSave}
             className="bg-[#176b58] hover:bg-[#125848] text-white font-bold"
           >
-            {isSubmitting ? 'Đang lưu...' : 'Lưu thay đổi thông tin đơn'}
+            {isDetailLoading
+              ? 'Đang tải chi tiết...'
+              : isSubmitting
+              ? 'Đang lưu...'
+              : 'Lưu thay đổi thông tin đơn'}
           </Button>
         </div>
       }
     >
       <div className="space-y-4 text-sm">
+        {(isDetailLoading || (!isDetailReady && !detailError)) && (
+          <div className="p-3 bg-[#f2f7f5] border border-[#c8ddd4] rounded-[8px] text-xs text-[#176b58] font-medium flex items-center gap-2">
+            <span className="inline-block w-3.5 h-3.5 border-2 border-[#176b58] border-t-transparent rounded-full animate-spin flex-shrink-0" />
+            <span>Đang tải đầy đủ chi tiết đơn hàng để tránh mất dữ liệu khi lưu...</span>
+          </div>
+        )}
+
+        {detailError && (
+          <div className="p-3 bg-[#fef2f2] border border-[#fecaca] rounded-[8px] text-xs text-[#b91c1c] font-medium flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Icon name="alert" size={14} />
+              <span>{detailError}</span>
+            </div>
+            {onRetryDetail && (
+              <Button variant="ghost" size="sm" onClick={onRetryDetail}>
+                Thử lại
+              </Button>
+            )}
+          </div>
+        )}
+
         {errorMsg && (
           <div className="p-3 bg-[#fef2f2] border border-[#fecaca] rounded-[8px] text-xs text-[#b91c1c] font-medium flex items-center gap-1.5">
             <Icon name="alert" size={14} />
@@ -223,7 +274,7 @@ export const AdminEditOrderModal: React.FC<AdminEditOrderModalProps> = ({
               onClick={() => setOrderType('in_store')}
               className={`p-3 rounded-[8px] border-2 cursor-pointer transition-all flex items-center gap-2.5 ${
                 orderType === 'in_store'
-                  ? 'border-[#176b58] bg-[#eaf4ef] shadow-xs'
+                  ? 'border-[#176b58] bg-[#eaf4ef] shadow-card'
                   : 'border-[#e0e8e4] bg-white hover:bg-[#fbfcfb]'
               }`}
             >
@@ -248,7 +299,7 @@ export const AdminEditOrderModal: React.FC<AdminEditOrderModalProps> = ({
               onClick={() => setOrderType('cod')}
               className={`p-3 rounded-[8px] border-2 cursor-pointer transition-all flex items-center gap-2.5 ${
                 orderType === 'cod'
-                  ? 'border-[#d97706] bg-[#fef3c7] shadow-xs'
+                  ? 'border-[#d97706] bg-[#fef3c7] shadow-card'
                   : 'border-[#e0e8e4] bg-white hover:bg-[#fbfcfb]'
               }`}
             >

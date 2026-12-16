@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CloseShiftRequest;
 use App\Http\Requests\OpenShiftRequest;
 use App\Models\WorkShift;
+use App\Services\DashboardCacheService;
 use App\Services\ShiftService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -92,7 +93,7 @@ class ShiftController extends Controller
             ], 'Lấy danh sách ca làm việc thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $shifts = $query->latest('id')->paginate($perPage);
 
         return $this->success($shifts, 'Lấy danh sách ca làm việc thành công.');
@@ -108,10 +109,9 @@ class ShiftController extends Controller
         $rawBranchId = $request->input('branch_id');
         $isAdmin = $user && in_array($user->role, ['admin', 'super_admin'], true);
 
-        if ($rawBranchId === 'all' || (! $rawBranchId && $isAdmin)) {
-            $aggregated = $this->shiftService->getAggregatedActiveShifts((int) $user->tenant_id);
-
-            if (! $aggregated) {
+        if ($isAdmin && ($rawBranchId === 'all' || ! $rawBranchId)) {
+            $resolvedTenantId = (int) ($user->tenant_id ?? 0);
+            if ($resolvedTenantId <= 0) {
                 return response()->json([
                     'success'          => true,
                     'message'          => 'Hiện chưa có chi nhánh nào đang mở ca làm việc.',
@@ -120,23 +120,50 @@ class ShiftController extends Controller
                 ], 200);
             }
 
-            return response()->json([
-                'success'          => true,
-                'message'          => 'Lấy thông tin tổng hợp ca hiện tại thành công.',
-                'data'             => $aggregated,
-                'has_active_shift' => true,
-            ], 200);
+            $payload = DashboardCacheService::remember(
+                'shift',
+                'shifts_current',
+                $resolvedTenantId,
+                0,
+                ['aggregated' => true],
+                30,
+                function () use ($resolvedTenantId): array {
+                    $aggregated = $this->shiftService->getAggregatedActiveShifts($resolvedTenantId);
+
+                    if (! $aggregated) {
+                        return [
+                            'success'          => true,
+                            'message'          => 'Hiện chưa có chi nhánh nào đang mở ca làm việc.',
+                            'data'             => null,
+                            'has_active_shift' => false,
+                        ];
+                    }
+
+                    return [
+                        'success'          => true,
+                        'message'          => 'Lấy thông tin tổng hợp ca hiện tại thành công.',
+                        'data'             => $aggregated,
+                        'has_active_shift' => true,
+                    ];
+                }
+            );
+
+            return response()->json($payload, 200);
         }
 
-        $branchId = $rawBranchId ?? $user->branch_id;
+        // Non-admin bắt buộc khóa theo branch_id của chính user (chặn rò rỉ ca làm việc chi nhánh khác)
+        $branchId = $isAdmin ? ($rawBranchId ?? $user->branch_id) : $user->branch_id;
 
         if (! $branchId) {
             return $this->failure('Không xác định được chi nhánh làm việc.', 422);
         }
 
-        $shift = $this->shiftService->getActiveShift($user->tenant_id, (int) $branchId);
+        $branchIdInt = (int) $branchId;
+        $resolvedTenantId = $user->tenant_id !== null
+            ? (int) $user->tenant_id
+            : (int) (\App\Models\Branch::withoutGlobalScopes()->where('id', $branchIdInt)->value('tenant_id') ?? 0);
 
-        if (! $shift) {
+        if ($resolvedTenantId <= 0) {
             return response()->json([
                 'success'          => true,
                 'message'          => 'Chi nhánh hiện chưa có ca làm việc nào đang mở.',
@@ -145,12 +172,35 @@ class ShiftController extends Controller
             ], 200);
         }
 
-        return response()->json([
-            'success'          => true,
-            'message'          => 'Lấy thông tin ca hiện tại thành công.',
-            'data'             => $shift,
-            'has_active_shift' => true,
-        ], 200);
+        $payload = DashboardCacheService::remember(
+            'shift',
+            'shifts_current',
+            $resolvedTenantId,
+            $branchIdInt,
+            ['aggregated' => false],
+            30,
+            function () use ($resolvedTenantId, $branchIdInt): array {
+                $shift = $this->shiftService->getActiveShift($resolvedTenantId, $branchIdInt);
+
+                if (! $shift) {
+                    return [
+                        'success'          => true,
+                        'message'          => 'Chi nhánh hiện chưa có ca làm việc nào đang mở.',
+                        'data'             => null,
+                        'has_active_shift' => false,
+                    ];
+                }
+
+                return [
+                    'success'          => true,
+                    'message'          => 'Lấy thông tin ca hiện tại thành công.',
+                    'data'             => $shift->toArray(),
+                    'has_active_shift' => true,
+                ];
+            }
+        );
+
+        return response()->json($payload, 200);
     }
 
     /**

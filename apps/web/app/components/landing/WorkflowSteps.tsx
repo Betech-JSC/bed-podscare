@@ -62,7 +62,7 @@ export const WorkflowSteps: React.FC = () => {
           {STEPS.map((step) => (
             <div
               key={step.number}
-              className="bg-white rounded-2xl p-6 sm:p-7 border border-[#e6ebe8] shadow-xs relative flex flex-col justify-between hover:shadow-md hover:border-[#176b58]/40 transition-all group"
+              className="bg-white rounded-2xl p-6 sm:p-7 border border-[#e6ebe8] shadow-card relative flex flex-col justify-between hover:shadow-md hover:border-[#176b58]/40 transition-all group"
             >
               <div>
                 {/* Step Number Badge */}

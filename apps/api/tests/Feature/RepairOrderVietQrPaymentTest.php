@@ -186,6 +186,7 @@ class RepairOrderVietQrPaymentTest extends TestCase
             'SePay-Api-Key' => $this->webhookSecret,
         ])->postJson('/api/v1/webhooks/sepay', [
             'id'              => $sepayTxId,
+            'transferType'    => 'in',
             'content'         => "Thanh toan don {$order->order_code} VietQR",
             'transferAmount'  => 450000,
             'accountNumber'   => '0388960848',
@@ -235,6 +236,7 @@ class RepairOrderVietQrPaymentTest extends TestCase
             'SePay-Api-Key' => $this->webhookSecret,
         ])->postJson('/api/v1/webhooks/sepay', [
             'id'             => $sepayTxId,
+            'transferType'   => 'in',
             'content'        => "Thanh toan don {$order->order_code}",
             'transferAmount' => 200000, // Thiếu 300k
         ]);
@@ -274,6 +276,7 @@ class RepairOrderVietQrPaymentTest extends TestCase
         $sepayTxId = 'TXN_DUP_' . uniqid();
         $payload = [
             'id'             => $sepayTxId,
+            'transferType'   => 'in',
             'content'        => "Chuyen tien don {$order->order_code}",
             'transferAmount' => 300000,
         ];

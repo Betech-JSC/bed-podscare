@@ -149,17 +149,12 @@ class RevenueDateFilterAndUncollectedReconciliationTest extends TestCase
 
         $data = $response->json('data');
 
-        // Xác nhận trường cấp gốc (data)
+        // Xác nhận trường cấp gốc (data) và không nhân đôi data.summary (Wave 3)
         $this->assertEquals($targetDateStr, $data['selected_date']);
         $this->assertEquals(1100000, $data['selected_date_revenue']);
         $this->assertEquals('1,1tr ₫', $data['selected_date_revenue_formatted']);
         $this->assertEquals(2, $data['selected_date_completed_orders']);
-
-        // Xác nhận trường trong summary (data.summary)
-        $this->assertEquals($targetDateStr, $data['summary']['selected_date']);
-        $this->assertEquals(1100000, $data['summary']['selected_date_revenue']);
-        $this->assertEquals('1,1tr ₫', $data['summary']['selected_date_revenue_formatted']);
-        $this->assertEquals(2, $data['summary']['selected_date_completed_orders']);
+        $this->assertArrayNotHasKey('summary', $data);
     }
 
     /**
@@ -197,7 +192,7 @@ class RevenueDateFilterAndUncollectedReconciliationTest extends TestCase
         // daily_revenue vẫn phản ánh đơn của hôm nay (500.000 ₫)
         $this->assertEquals(500000, $data['daily_revenue']);
         $this->assertEquals('500.000 ₫', $data['daily_revenue_formatted']);
-        $this->assertEquals(500000, $data['summary']['daily_revenue']);
+        $this->assertArrayNotHasKey('summary', $data);
 
         // Trong khi selected_date_revenue phản ánh ngày quá khứ (800.000 ₫)
         $this->assertEquals($pastDateStr, $data['selected_date']);
@@ -257,11 +252,7 @@ class RevenueDateFilterAndUncollectedReconciliationTest extends TestCase
         // 650.000 + 850.000 = 1.500.000
         $this->assertEquals(1500000, $reconciliation['total_uncollected_amount']);
         $this->assertEquals('1.500.000 ₫', $reconciliation['total_uncollected_amount_formatted']);
-
-        // Kiểm tra đối soát trong summary
-        $summaryRecon = $response->json('data.summary.reconciliation');
-        $this->assertEquals(1500000, $summaryRecon['total_uncollected_amount']);
-        $this->assertEquals('1.500.000 ₫', $summaryRecon['total_uncollected_amount_formatted']);
+        $this->assertArrayNotHasKey('summary', $response->json('data'));
     }
 
     /**

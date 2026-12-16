@@ -347,10 +347,10 @@ class SecurityMultitenantAndFinancialGuardrailsTest extends TestCase
             'handed_over_at' => Carbon::now(),
         ]);
 
-        $res = $this->actingAs($this->adminA, 'sanctum')->getJson('/api/v1/kpi/dashboard');
+        $res = $this->actingAs($this->adminA, 'sanctum')->getJson('/api/v1/kpi/orders-breakdown?period=day');
         $res->assertStatus(200);
 
-        $breakdown = collect($res->json('data.selected_date_orders_breakdown'));
+        $breakdown = collect($res->json('data.data'));
         $orderRow = $breakdown->firstWhere('id', $order->id);
 
         $this->assertNotNull($orderRow);

@@ -81,7 +81,7 @@ export const FeatureGrid: React.FC = () => {
         {/* 2-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 lg:gap-10 items-start">
           {/* Left Column Intro */}
-          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#e6ebe8] shadow-xs lg:sticky lg:top-28">
+          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#e6ebe8] shadow-card lg:sticky lg:top-28">
             <h3 className="font-heading font-extrabold text-[24px] sm:text-[28px] text-[#102d35] leading-[1.2] mb-4">
               Quản lý{' '}
               <span className="text-[#176b58]">đơn giản.</span>{' '}

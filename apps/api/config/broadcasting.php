@@ -42,7 +42,8 @@ return [
                 'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
             ],
             'client_options' => [
-                // Guzzle client options
+                'connect_timeout' => 1.5,
+                'timeout' => 3,
             ],
         ],
 

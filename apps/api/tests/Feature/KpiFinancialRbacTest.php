@@ -332,12 +332,13 @@ class KpiFinancialRbacTest extends TestCase
         $this->assertEquals(400000, (float) $recon['in_workshop_amount']);
         $this->assertEquals(500000, (float) $recon['handed_over_revenue']);
 
-        // Xác minh có cả trong summary
-        $this->assertArrayHasKey('selected_date_cogs', $data['summary']);
-        $this->assertArrayHasKey('selected_date_gross_profit', $data['summary']);
-        $this->assertArrayHasKey('monthly_cogs', $data['summary']);
-        $this->assertArrayHasKey('monthly_gross_profit', $data['summary']);
-        $this->assertArrayHasKey('accounts_receivable', $data['summary']);
+        // Wave 3: đã bỏ object data.summary trùng lặp, toàn bộ chỉ số nằm trực tiếp ở top-level data
+        $this->assertArrayNotHasKey('summary', $data);
+        $this->assertArrayHasKey('selected_date_cogs', $data);
+        $this->assertArrayHasKey('selected_date_gross_profit', $data);
+        $this->assertArrayHasKey('monthly_cogs', $data);
+        $this->assertArrayHasKey('monthly_gross_profit', $data);
+        $this->assertArrayHasKey('accounts_receivable', $data);
     }
 
     /**

@@ -69,13 +69,15 @@ test('Task 3.3: Warranty field normalization reads duration_days, start_date, en
     return { label: 'Còn hạn', type: 'ready' };
   };
 
-  // Backend returned raw warranty item
+  // Backend returned raw warranty item with dynamic dates relative to today so test never rots
+  const startDate = new Date().toISOString().slice(0, 10);
+  const futureEndDate = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const rawApiWarranty = {
     id: 1,
     warranty_code: 'PC26-WR-101',
-    start_date: '2026-09-01',
+    start_date: startDate,
     duration_days: 90,
-    end_date: '2026-11-30',
+    end_date: futureEndDate,
     status: 'active',
   };
 
@@ -86,8 +88,8 @@ test('Task 3.3: Warranty field normalization reads duration_days, start_date, en
   const st = mapStatus(rawApiWarranty.status, remDays);
 
   assert.strictEqual(periodDays, 90);
-  assert.strictEqual(startDateRaw, '2026-09-01');
-  assert.strictEqual(endDateRaw, '2026-11-30');
+  assert.strictEqual(startDateRaw, startDate);
+  assert.strictEqual(endDateRaw, futureEndDate);
   assert.ok(remDays > 0, `Remaining days must be > 0 (got ${remDays})`);
   assert.strictEqual(st.label, 'Còn hạn');
   assert.strictEqual(st.type, 'ready');

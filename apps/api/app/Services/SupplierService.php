@@ -62,7 +62,7 @@ class SupplierService
             );
         }
 
-        $perPage = max(1, min(500, (int) ($filters['per_page'] ?? 15)));
+        $perPage = max(1, min(100, (int) ($filters['per_page'] ?? 15)));
         $page = max(1, (int) ($filters['page'] ?? 1));
 
         return $query->paginate($perPage, ['*'], 'page', $page);

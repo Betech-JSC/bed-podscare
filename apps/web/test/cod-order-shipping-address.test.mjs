@@ -92,10 +92,16 @@ test('COD Shipping Address Note - Code Review & Independent Verification', async
       : [];
     const repairsSource = [fs.readFileSync(repairsPagePath, 'utf8'), ...repairsComponentFiles].join('\n');
 
-    // Kiểm tra phân quyền canManageShippingAddress
+    // Kiểm tra phân quyền canManageShippingAddress cho CSKH / Admin và các vai trò vận hành
     assert.ok(
-      repairsSource.includes("const canManageShippingAddress = role === 'cskh' || role === 'admin' || (role as string) === 'super_admin'"),
-      'RepairsPage must restrict shipping address management to cskh and admin'
+      /const canManageShippingAddress\s*=\s*\[[^\]]*'cskh'[^\]]*'admin'[^\]]*'super_admin'[^\]]*\]\.includes\(/.test(
+        repairsSource
+      ),
+      'RepairsPage must define canManageShippingAddress allowlist including cskh, admin, and super_admin'
+    );
+    assert.ok(
+      repairsSource.includes('canManageShippingAddress={canManageShippingAddress}'),
+      'RepairsPage must pass canManageShippingAddress prop to RepairCanvasPane'
     );
 
     // Kiểm tra card địa chỉ COD trong drawer

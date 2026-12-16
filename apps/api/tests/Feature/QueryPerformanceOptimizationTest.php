@@ -459,10 +459,8 @@ class QueryPerformanceOptimizationTest extends TestCase
                 'idx_ro_serial_number',
             ],
             'payments' => [
-                'idx_pay_order_status',
                 'idx_pay_order_status_paid_at',
                 'idx_pay_tenant_status_paid_at',
-                'idx_pay_status',
                 'idx_pay_method',
             ],
             'inventory_transactions' => [
@@ -520,8 +518,11 @@ class QueryPerformanceOptimizationTest extends TestCase
             }
         }
 
-        // Bật lại toàn bộ index cho môi trường test
+        // Bật lại toàn bộ index cho môi trường test và áp dụng lại Wave 2 drop-duplicate-indexes
+        // để tránh để lại các index trùng (VD: payments.idx_pay_status) gây ô nhiễm cho Wave2MigrationsTest
         $migration->up();
+        $wave2CleanupMigration = require base_path('database/migrations/2026_12_13_000002_drop_duplicate_redundant_indexes.php');
+        $wave2CleanupMigration->up();
     }
 
     public function test_phase2_date_filters_use_sargable_range_queries_without_sql_date_function(): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\ChecklistTemplate;
 use App\Models\DeviceModel;
+use App\Support\CatalogCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,18 @@ use Illuminate\Validation\Rule;
 
 class DeviceController extends Controller
 {
+    protected function resolveCacheScopeKey(Request $request): string
+    {
+        $user = $request->user('sanctum') ?? $request->user();
+        if (! $user) {
+            return 'guest';
+        }
+        if ($user->role === 'super_admin') {
+            return 'super_admin';
+        }
+
+        return 'tenant:' . ((int) ($user->tenant_id ?? 0));
+    }
     /**
      * Áp dụng bộ lọc cô lập dữ liệu dòng thiết bị theo Tenant.
      */
@@ -66,23 +79,33 @@ class DeviceController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = $this->applyTenantFilter(DeviceModel::query(), $request)
-            ->with(['checklistTemplates' => function ($q) {
-                $q->where('is_active', true)->orderBy('order_index', 'asc');
-            }])
-            ->withCount('repairServices');
+        $includeInactive = $request->boolean('include_inactive');
+        $category = $request->input('category');
+        $cacheKey = 'index:' . md5(json_encode([
+            'scope'            => $this->resolveCacheScopeKey($request),
+            'include_inactive' => $includeInactive,
+            'category'         => $category,
+        ]));
 
-        if (! $request->boolean('include_inactive')) {
-            $query->where('is_active', true);
-        }
+        $devices = CatalogCache::remember('devices', $cacheKey, 300, function () use ($request, $includeInactive, $category) {
+            $query = $this->applyTenantFilter(DeviceModel::query(), $request)
+                ->with(['checklistTemplates' => function ($q) {
+                    $q->where('is_active', true)->orderBy('order_index', 'asc');
+                }])
+                ->withCount('repairServices');
 
-        if ($category = $request->input('category')) {
-            $query->where('category', $category);
-        }
+            if (! $includeInactive) {
+                $query->where('is_active', true);
+            }
 
-        $devices = $query->orderBy('category', 'asc')
-            ->orderBy('name', 'asc')
-            ->get();
+            if ($category) {
+                $query->where('category', $category);
+            }
+
+            return $query->orderBy('category', 'asc')
+                ->orderBy('name', 'asc')
+                ->get();
+        });
 
         return $this->success($devices, 'Lấy danh mục thiết bị thành công.');
     }
@@ -92,22 +115,26 @@ class DeviceController extends Controller
      */
     public function categories(Request $request): JsonResponse
     {
-        $defaultCategories = ['AirPods', 'Apple Watch', 'Apple Pencil', 'MacBook', 'iPad'];
+        $cacheKey = 'categories:' . $this->resolveCacheScopeKey($request);
 
-        $deviceCats = $this->applyTenantFilter(DeviceModel::query(), $request)
-            ->distinct()
-            ->whereNotNull('category')
-            ->pluck('category')
-            ->filter()
-            ->toArray();
+        $allCategories = CatalogCache::remember('devices', $cacheKey, 300, function () use ($request) {
+            $defaultCategories = ['AirPods', 'Apple Watch', 'Apple Pencil', 'MacBook', 'iPad'];
 
-        $checklistCats = ChecklistTemplate::distinct()
-            ->whereNotNull('category')
-            ->pluck('category')
-            ->filter()
-            ->toArray();
+            $deviceCats = $this->applyTenantFilter(DeviceModel::query(), $request)
+                ->distinct()
+                ->whereNotNull('category')
+                ->pluck('category')
+                ->filter()
+                ->toArray();
 
-        $allCategories = array_values(array_unique(array_merge($defaultCategories, $deviceCats, $checklistCats)));
+            $checklistCats = ChecklistTemplate::distinct()
+                ->whereNotNull('category')
+                ->pluck('category')
+                ->filter()
+                ->toArray();
+
+            return array_values(array_unique(array_merge($defaultCategories, $deviceCats, $checklistCats)));
+        });
 
         return $this->success($allCategories, 'Lấy danh sách danh mục thiết bị thành công.');
     }
@@ -221,6 +248,8 @@ class DeviceController extends Controller
         $device->load(['checklistTemplates' => function ($q) {
             $q->where('is_active', true)->orderBy('order_index', 'asc');
         }]);
+
+        CatalogCache::bump('devices');
 
         return $this->created($device, 'Tạo mới dòng thiết bị thành công.');
     }
@@ -353,6 +382,8 @@ class DeviceController extends Controller
             $q->where('is_active', true)->orderBy('order_index', 'asc');
         }]);
 
+        CatalogCache::bump('devices');
+
         return $this->success($device, 'Cập nhật dòng thiết bị thành công.');
     }
 
@@ -387,6 +418,8 @@ class DeviceController extends Controller
             $device->delete();
         });
 
+        CatalogCache::bump('devices');
+
         return $this->success(null, 'Xóa dòng thiết bị thành công.');
     }
 
@@ -395,38 +428,51 @@ class DeviceController extends Controller
      */
     public function checklistTemplate(Request $request): JsonResponse
     {
-        $query = ChecklistTemplate::active();
+        $rawModelId = $request->input('device_model_id') ?: $request->input('model_id');
+        $modelName = $request->input('model_name');
+        $category = $request->input('category');
 
-        $modelId = $request->input('device_model_id') ?: $request->input('model_id');
-        if (! $modelId && $request->filled('model_name')) {
-            $model = $this->applyTenantFilter(DeviceModel::query(), $request)
-                ->where('name', $request->input('model_name'))
-                ->first();
-            $modelId = $model?->id;
-        }
+        $cacheKey = 'checklist:' . md5(json_encode([
+            'scope'      => $this->resolveCacheScopeKey($request),
+            'model_id'   => $rawModelId,
+            'model_name' => $modelName,
+            'category'   => $category,
+        ]));
 
-        if ($modelId) {
-            $model = $this->applyTenantFilter(DeviceModel::query(), $request)->find($modelId);
-            if (! $model) {
-                return $this->success(collect(), 'Lấy checklist mẫu kiểm tra tiếp nhận thành công.');
+        $template = CatalogCache::remember('devices', $cacheKey, 300, function () use ($request, $rawModelId, $modelName, $category) {
+            $query = ChecklistTemplate::active();
+
+            $modelId = $rawModelId;
+            if (! $modelId && $request->filled('model_name')) {
+                $model = $this->applyTenantFilter(DeviceModel::query(), $request)
+                    ->where('name', $modelName)
+                    ->first();
+                $modelId = $model?->id;
             }
-            $hasModelSpecific = ChecklistTemplate::active()->where('device_model_id', $modelId)->exists();
-            if ($hasModelSpecific) {
-                $query->where('device_model_id', $modelId);
+
+            if ($modelId) {
+                $model = $this->applyTenantFilter(DeviceModel::query(), $request)->find($modelId);
+                if (! $model) {
+                    return collect();
+                }
+                $hasModelSpecific = ChecklistTemplate::active()->where('device_model_id', $modelId)->exists();
+                if ($hasModelSpecific) {
+                    $query->where('device_model_id', $modelId);
+                } else {
+                    $cat = $category ?: ($model?->category ?? 'AirPods');
+                    $query->where('category', $cat);
+                }
+            } elseif ($category) {
+                $query->where('category', $category);
             } else {
-                $cat = $request->input('category') ?: ($model?->category ?? 'AirPods');
-                $query->where('category', $cat);
+                $query->where('category', 'AirPods');
             }
-        } elseif ($category = $request->input('category')) {
-            $query->where('category', $category);
-        } else {
-            $query->where('category', 'AirPods');
-        }
 
-        $template = $query->orderBy('order_index', 'asc')
-            ->get()
-            ->unique('item_name')
-            ->values();
+            return $query->orderBy('order_index', 'asc')
+                ->get()
+                ->unique('item_name')
+                ->values();
+        });
 
         return $this->success($template, 'Lấy checklist mẫu kiểm tra tiếp nhận thành công.');
     }

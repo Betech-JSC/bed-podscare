@@ -66,8 +66,32 @@ function normalizeSupplierParams(
   return Object.keys(cleanParams).length > 0 ? cleanParams : undefined;
 }
 
+export interface SupplierOptionItem {
+  id: number;
+  code: string;
+  name: string;
+  phone?: string | null;
+  debt_balance?: string | number | null;
+  is_active: boolean;
+}
+
+export interface SupplierOptionsParams {
+  is_active?: boolean;
+  q?: string;
+  search?: string;
+  limit?: number;
+}
+
 export class SupplierService {
   constructor(private http: HttpClient = defaultHttpClient) {}
+
+  async getOptions(
+    params?: SupplierOptionsParams
+  ): Promise<ApiResponse<SupplierOptionItem[]>> {
+    return this.http.get('/api/v1/suppliers/options', {
+      params: normalizeSupplierParams(params as Record<string, string | number | boolean | undefined>),
+    });
+  }
 
   /**
    * Lấy danh sách nhà cung cấp.

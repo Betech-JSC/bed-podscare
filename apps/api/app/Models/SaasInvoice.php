@@ -34,6 +34,23 @@ class SaasInvoice extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (SaasInvoice $invoice): void {
+            if ($invoice->tenant_id !== null) {
+                \App\Services\DashboardCacheService::invalidate((int) $invoice->tenant_id, 'saas');
+            }
+            \App\Services\DashboardCacheService::invalidate(0, 'platform');
+        });
+
+        static::deleted(function (SaasInvoice $invoice): void {
+            if ($invoice->tenant_id !== null) {
+                \App\Services\DashboardCacheService::invalidate((int) $invoice->tenant_id, 'saas');
+            }
+            \App\Services\DashboardCacheService::invalidate(0, 'platform');
+        });
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');

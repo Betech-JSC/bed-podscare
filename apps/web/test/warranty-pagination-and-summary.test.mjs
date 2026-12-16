@@ -39,10 +39,14 @@ describe('OpenSpec: warranty-and-system-pagination (Phase 1 Verification)', () =
       'Must NOT use backdrop-blur'
     );
 
-    // Per-page options: 15, 30, 50, 100, 'all'
+    // Per-page options: default [15, 30, 50, 100] with opt-in allowAll
     assert.ok(
-      paginationCode.includes("[15, 30, 50, 100, 'all']"),
-      'Must define default per-page options [15, 30, 50, 100, "all"]'
+      paginationCode.includes('[15, 30, 50, 100]'),
+      'Must define default per-page options [15, 30, 50, 100]'
+    );
+    assert.ok(
+      paginationCode.includes('allowAll'),
+      'Must support opt-in allowAll for "Tất cả" option'
     );
     assert.ok(
       paginationCode.includes("opt === 'all' ? 'Tất cả' : `${opt} / trang`"),
@@ -245,10 +249,10 @@ describe('OpenSpec: warranty-and-system-pagination (Phase 2 Verification)', () =
     const techPageCode = fs.readFileSync(techPagePath, 'utf-8');
     const qcPageCode = fs.readFileSync(qcPagePath, 'utf-8');
 
-    // 1. /repairs & RepairQueuePane: supports warranty tab, masks price for tech, and mounts <PaginationBar />
+    // 1. /repairs & RepairQueuePane: uses server-side pagination (default per_page=15), supports warranty tab, masks price for tech, and mounts <PaginationBar />
     assert.ok(
-      repairsPageCode.includes("per_page: 'all'") && repairsPageCode.includes('all: true'),
-      '/repairs page must fetch full shift/filter dataset without 15-item silent truncation'
+      repairsPageCode.includes('per_page: perPage') && !repairsPageCode.includes("per_page: 'all'"),
+      '/repairs page must use server-side pagination (per_page: perPage, default 15) without hardcoded per_page="all"'
     );
     assert.ok(
       queuePaneCode.includes('data-testid="tab-filter-warranty"') &&
@@ -268,15 +272,15 @@ describe('OpenSpec: warranty-and-system-pagination (Phase 2 Verification)', () =
       'RepairQueuePane must mount <PaginationBar testIdPrefix="repairs" itemLabel="đơn sửa chữa" />'
     );
 
-    // 2. /tech: mounts <PaginationBar /> across all 4 tabs, resets page on filter change, and does not expose price on cards
+    // 2. /tech: uses server-side pagination (default per_page=15), mounts <PaginationBar /> across all 4 tabs, resets page on filter change, and does not expose price on cards
     assert.ok(
-      techPageCode.includes("per_page: 'all'") && techPageCode.includes('all: true'),
-      '/tech page must fetch orders with per_page="all" & all=true'
+      techPageCode.includes('per_page: perPage') && !techPageCode.includes("per_page: 'all'"),
+      '/tech page must use server-side pagination (per_page: perPage, default 15) without hardcoded per_page="all"'
     );
     assert.ok(
       techPageCode.includes('setPage(1);') &&
-        techPageCode.includes('[dateFilter, branchId, search, activeTab]'),
-      '/tech page must reset page to 1 when dateFilter, branchId, search, or activeTab changes'
+        /\[dateFilter,\s*branchId,\s*(?:debouncedSearch|search),\s*activeTab\]/.test(techPageCode),
+      '/tech page must reset page to 1 when dateFilter, branchId, debouncedSearch/search, or activeTab changes'
     );
     const techPaginationMatches = techPageCode.match(/testIdPrefix="tech-orders"/g) || [];
     assert.strictEqual(
@@ -290,12 +294,13 @@ describe('OpenSpec: warranty-and-system-pagination (Phase 2 Verification)', () =
       '/tech page must NOT render formatted prices on technician queue cards'
     );
 
-    // 3. /qc: fetches status="waiting_qc" directly from server and mounts <PaginationBar /> for both pending & history lists
+    // 3. /qc: fetches status="waiting_qc" directly from server with server-side pagination and mounts <PaginationBar /> for both pending & history lists
     assert.ok(
       qcPageCode.includes("status: 'waiting_qc'") &&
-        qcPageCode.includes("per_page: 'all'") &&
+        qcPageCode.includes('per_page: pendingPerPage') &&
+        !qcPageCode.includes("per_page: 'all'") &&
         qcPageCode.includes("date_filter: 'all'"),
-      '/qc page must fetch waiting_qc orders directly from server with status="waiting_qc", per_page="all", date_filter="all"'
+      '/qc page must fetch waiting_qc orders directly from server with status="waiting_qc", per_page: pendingPerPage, date_filter="all"'
     );
     assert.ok(
       qcPageCode.includes('testIdPrefix="qc-pending"') && qcPageCode.includes('itemLabel="đơn chờ QC"'),
@@ -314,18 +319,20 @@ describe('OpenSpec: warranty-and-system-pagination (Phase 2 Verification)', () =
     const quotesPageCode = fs.readFileSync(quotesPagePath, 'utf-8');
     const paymentsPageCode = fs.readFileSync(paymentsPagePath, 'utf-8');
 
-    // 1. /quotes: fetches all quotes via per_page: 'all', all: true and mounts <PaginationBar testIdPrefix="quotes" />
+    // 1. /quotes: fetches server-paginated quote candidates + bounded pending quotes and mounts <PaginationBar testIdPrefix="quotes" />
     assert.ok(
-      quotesPageCode.includes("quoteService.getQuotes({ per_page: 'all', all: true })"),
-      '/quotes page must request all quotes via quoteService.getQuotes({ per_page: "all", all: true })'
+      quotesPageCode.includes("quoteService.getQuotes({ status: 'pending', page: 1, per_page: 50 })") &&
+        quotesPageCode.includes('per_page: perPage'),
+      '/quotes page must use bounded pending quotes (per_page=50) and server-side pagination for candidate orders'
     );
     assert.ok(
       quotesPageCode.includes('testIdPrefix="quotes"') && quotesPageCode.includes('itemLabel="báo giá"'),
       '/quotes page must mount <PaginationBar testIdPrefix="quotes" itemLabel="báo giá" />'
     );
     assert.ok(
-      quotesPageCode.includes('setPage(1);') && quotesPageCode.includes('[search, filterStatus]'),
-      '/quotes page must reset page to 1 when search or filterStatus changes'
+      quotesPageCode.includes('setPage(1);') &&
+        /\[(?:debouncedSearch|search),\s*filterStatus\]/.test(quotesPageCode),
+      '/quotes page must reset page to 1 when debouncedSearch/search or filterStatus changes'
     );
 
     // 2. /payments: server-driven pagination, global KPI summary cards from server summary, and VietQR pending orders from server
@@ -379,10 +386,16 @@ describe('OpenSpec: warranty-and-system-pagination (Phase 3 & Phase 4 Verificati
       supServiceCode.includes("params.per_page === 'all' || params.all === true"),
       'supplier.service.ts must normalize per_page="all" across getSuppliers, getDebtHistory, and getGoodsReceipts'
     );
+    const createReceiptModalPath = path.join(
+      webRoot,
+      'app/inventory/components/CreateGoodsReceiptModal.tsx'
+    );
+    const createReceiptModalCode = fs.readFileSync(createReceiptModalPath, 'utf-8');
     assert.ok(
-      invPageCode.includes("supplierService.getSuppliers({ per_page: 'all', all: true })") &&
-        invPageCode.includes("inventoryService.getParts({ per_page: 'all', all: true })"),
-      'InventoryPage parent dropdown loaders must request per_page="all", all=true'
+      invPageCode.includes('/api/v1/inventory/daily-summary') &&
+        createReceiptModalCode.includes('/api/v1/suppliers/options') &&
+        createReceiptModalCode.includes('/api/v1/inventory/parts/options'),
+      'Wave 1: InventoryPage uses /inventory/daily-summary and CreateGoodsReceiptModal lazy-loads /suppliers/options & /inventory/parts/options'
     );
     assert.ok(
       stockTabCode.includes('testIdPrefix="inventory-stock"') &&
@@ -449,16 +462,16 @@ describe('OpenSpec: warranty-and-system-pagination (Phase 3 & Phase 4 Verificati
       'UsersPage must mount <PaginationBar testIdPrefix="users" /> without per_page: 50'
     );
     assert.ok(
-      handoverModalCode.includes("getUsers({ role: 'technician', is_active: true, per_page: 'all', all: true })"),
-      'HandoverTechModal must fetch all active technicians via per_page="all", all=true'
+      handoverModalCode.includes("getOptions({ role: 'technician', is_active: true"),
+      'HandoverTechModal must fetch active technicians via lightweight /users/options endpoint'
     );
     assert.ok(
-      techDetailModalCode.includes("getUsers({ role: 'technician', is_active: true, per_page: 'all', all: true })"),
-      'TechOrderDetailModal must fetch all active technicians via per_page="all", all=true'
+      techDetailModalCode.includes("getOptions({ role: 'technician', is_active: true"),
+      'TechOrderDetailModal must fetch active technicians via lightweight /users/options endpoint'
     );
     assert.ok(
-      intakeModalCode.includes("getUsers({ role: 'cskh', is_active: true, per_page: 'all', all: true })"),
-      'IntakeWizardModal must fetch all active CSKH users via per_page="all", all=true'
+      intakeModalCode.includes("getOptions({ role: 'cskh', is_active: true"),
+      'IntakeWizardModal must fetch active CSKH users via lightweight /users/options endpoint'
     );
     assert.ok(
       partnersCode.includes('testIdPrefix="partners"') && !partnersCode.includes('per_page: 50'),

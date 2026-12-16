@@ -6,6 +6,7 @@ import {
   Avatar,
   Icon,
   Modal,
+  PaginationBar,
 } from '@podscare/ui';
 import type { RevenueOrderBreakdownItem } from '@podscare/types';
 import { normalizeStatusCode } from '../../repairs/fsm';
@@ -25,11 +26,14 @@ export interface RevenueDrilldownModalProps {
   toDate?: string;
   onDateRangeChange?: (nextFrom: string, nextTo: string) => void;
   onExportExcel?: () => void;
+  isExportingExcel?: boolean;
   isKpiLoading: boolean;
+  isBreakdownLoading?: boolean;
   periodTotal: number;
   periodCollected: number;
   periodUncollected: number;
   periodOrdersCount: number;
+  periodCompletedCount?: number;
   periodUncollectedCount: number;
   periodCashAmount: number;
   periodTransferAmount: number;
@@ -42,6 +46,14 @@ export interface RevenueDrilldownModalProps {
   onDrilldownSort: (key: 'customer' | 'order' | 'total' | 'collected' | 'uncollected') => void;
   activeDrilldownRawItems: RevenueOrderBreakdownItem[];
   filteredAndSortedDrilldownItems: RevenueOrderBreakdownItem[];
+  page?: number;
+  lastPage?: number;
+  total?: number;
+  from?: number;
+  to?: number;
+  perPage?: number | 'all';
+  onPageChange?: (page: number) => void;
+  onPerPageChange?: (perPage: number | 'all') => void;
   onOpenOrderDetail: (orderCode: string, orderId?: number) => void;
   onOpenCheckout: (item: any) => void;
   onNavigateToCustomer: (query: string) => void;
@@ -59,11 +71,14 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
   toDate,
   onDateRangeChange,
   onExportExcel,
+  isExportingExcel = false,
   isKpiLoading,
+  isBreakdownLoading = false,
   periodTotal,
   periodCollected,
   periodUncollected,
   periodOrdersCount,
+  periodCompletedCount,
   periodUncollectedCount,
   periodCashAmount,
   periodTransferAmount,
@@ -76,11 +91,36 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
   onDrilldownSort,
   activeDrilldownRawItems,
   filteredAndSortedDrilldownItems,
+  page = 1,
+  lastPage = 1,
+  total,
+  from,
+  to,
+  perPage = 15,
+  onPageChange,
+  onPerPageChange,
   onOpenOrderDetail,
   onOpenCheckout,
   onNavigateToCustomer,
   formatVND,
 }) => {
+  const effectiveTotal = total ?? filteredAndSortedDrilldownItems.length;
+  const effectiveAllCount = periodOrdersCount || activeDrilldownRawItems.length;
+  const effectiveCollectedCount =
+    periodCompletedCount ??
+    activeDrilldownRawItems.filter(
+      (i) =>
+        (normalizeStatusCode(i.status) === 'completed' || i.status === 'Hoàn tất') &&
+        Number(i.uncollected_amount || 0) <= 0
+    ).length;
+  const effectiveUncollectedCount =
+    periodUncollectedCount ??
+    activeDrilldownRawItems.filter(
+      (i) =>
+        (normalizeStatusCode(i.status) !== 'completed' && i.status !== 'Hoàn tất') ||
+        Number(i.uncollected_amount || 0) > 0
+    ).length;
+  const isTableLoading = isKpiLoading || isBreakdownLoading;
   return (
     <Modal
       isOpen={isOpen}
@@ -96,7 +136,7 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2.5 w-full">
           <div className="text-xs text-[#81908a]">
-            Đang hiển thị <b>{filteredAndSortedDrilldownItems.length}</b> / <b>{activeDrilldownRawItems.length}</b> đơn hàng trong kỳ
+            Đang hiển thị <b>{filteredAndSortedDrilldownItems.length}</b> / <b>{effectiveTotal}</b> đơn hàng trong kỳ
           </div>
           <div className="flex items-center gap-2">
             {onExportExcel && (
@@ -105,9 +145,10 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
                 size="md"
                 icon="download"
                 data-testid="drilldown-export-excel-btn"
+                disabled={isExportingExcel}
                 onClick={onExportExcel}
               >
-                Xuất Excel
+                {isExportingExcel ? 'Đang xuất Excel...' : 'Xuất Excel'}
               </Button>
             )}
             <Button variant="secondary" size="md" onClick={onClose}>
@@ -163,7 +204,7 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
               onClick={() => setDrilldownPeriod('month')}
               className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer ${
                 drilldownPeriod === 'month'
-                  ? 'bg-[#176b51] text-white shadow-xs'
+                  ? 'bg-[#176b51] text-white shadow-card'
                   : 'bg-white text-[#4a5c54] border border-[#d6e2db] hover:bg-[#e9f4ef]'
               }`}
             >
@@ -175,7 +216,7 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
               onClick={() => setDrilldownPeriod('day')}
               className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer ${
                 drilldownPeriod === 'day'
-                  ? 'bg-[#176b51] text-white shadow-xs'
+                  ? 'bg-[#176b51] text-white shadow-card'
                   : 'bg-white text-[#4a5c54] border border-[#d6e2db] hover:bg-[#e9f4ef]'
               }`}
             >
@@ -284,11 +325,11 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
               onClick={() => setDrilldownFilter('all')}
               className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer ${
                 drilldownFilter === 'all'
-                  ? 'bg-[#176b51] text-white shadow-xs'
+                  ? 'bg-[#176b51] text-white shadow-card'
                   : 'bg-[#f6f8f6] text-[#4a5c54] hover:bg-[#e9f4ef]'
               }`}
             >
-              Tất cả ({activeDrilldownRawItems.length})
+              Tất cả ({effectiveAllCount})
             </button>
             <button
               type="button"
@@ -296,19 +337,11 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
               onClick={() => setDrilldownFilter('collected')}
               className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer ${
                 drilldownFilter === 'collected'
-                  ? 'bg-[#176b51] text-white shadow-xs'
+                  ? 'bg-[#176b51] text-white shadow-card'
                   : 'bg-[#f6f8f6] text-[#4a5c54] hover:bg-[#e9f4ef]'
               }`}
             >
-              Đã thực thu (
-              {
-                activeDrilldownRawItems.filter(
-                  (i) =>
-                    (normalizeStatusCode(i.status) === 'completed' || i.status === 'Hoàn tất') &&
-                    Number(i.uncollected_amount || 0) <= 0
-                ).length
-              }
-              )
+              Đã thực thu ({effectiveCollectedCount})
             </button>
             <button
               type="button"
@@ -316,19 +349,11 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
               onClick={() => setDrilldownFilter('uncollected')}
               className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer ${
                 drilldownFilter === 'uncollected'
-                  ? 'bg-[#bc5b52] text-white shadow-xs'
+                  ? 'bg-[#bc5b52] text-white shadow-card'
                   : 'bg-[#fbeaea] text-[#bc5b52] border border-[#f5c2c2] hover:bg-[#f5c2c2]/40'
               }`}
             >
-              Còn nợ chưa thu (
-              {
-                activeDrilldownRawItems.filter(
-                  (i) =>
-                    (normalizeStatusCode(i.status) !== 'completed' && i.status !== 'Hoàn tất') ||
-                    Number(i.uncollected_amount || 0) > 0
-                ).length
-              }
-              )
+              Còn nợ chưa thu ({effectiveUncollectedCount})
             </button>
           </div>
 
@@ -354,7 +379,7 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
         </div>
 
         {/* TẦNG 3: Bảng chi tiết theo từng Khách hàng & Đơn máy */}
-        {isKpiLoading ? (
+        {isTableLoading ? (
           <div
             data-testid="kpi-card-loading-skeleton"
             className="p-4 rounded-[12px] border border-[#e9eeeb] bg-white space-y-3"
@@ -612,6 +637,22 @@ export const RevenueDrilldownModal: React.FC<RevenueDrilldownModalProps> = ({
               </tbody>
             </table>
           </div>
+        )}
+
+        {onPageChange && onPerPageChange && (
+          <PaginationBar
+            testIdPrefix="drilldown"
+            currentPage={page}
+            lastPage={lastPage}
+            total={effectiveTotal}
+            from={from}
+            to={to}
+            perPage={perPage}
+            onPageChange={onPageChange}
+            onPerPageChange={onPerPageChange}
+            itemLabel="đơn hàng"
+            isLoading={isTableLoading}
+          />
         )}
       </div>
     </Modal>

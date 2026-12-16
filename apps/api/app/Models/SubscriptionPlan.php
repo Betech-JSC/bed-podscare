@@ -46,6 +46,19 @@ class SubscriptionPlan extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (SubscriptionPlan $plan) {
+            \App\Services\QuotaService::clearCache((string) $plan->id);
+            \App\Services\DashboardCacheService::invalidate(null, ['saas', 'platform']);
+        });
+
+        static::deleted(function (SubscriptionPlan $plan) {
+            \App\Services\QuotaService::clearCache((string) $plan->id);
+            \App\Services\DashboardCacheService::invalidate(null, ['saas', 'platform']);
+        });
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(SaasInvoice::class, 'plan_id');

@@ -525,6 +525,8 @@ class Phase3SchemaUnboundedAndInfraOptimizationTest extends TestCase
             'services.sepay.webhook_secret' => '',
             'sepay.webhook_secret'          => '',
         ]);
+        SystemSetting::where('key', 'platform_sepay_config')->delete();
+        SystemSetting::clearCache('platform_sepay_config');
         SystemSetting::clearCache();
 
         $superAdmin = User::withoutGlobalScopes()->forceCreate([

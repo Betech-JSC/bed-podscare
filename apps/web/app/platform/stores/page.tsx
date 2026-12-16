@@ -149,6 +149,9 @@ function formatDateTimeVi(dateStr?: string | null, withSeconds = false): string 
 }
 
 function hasAuditDiff(log: AuditLogItem): boolean {
+  if (typeof (log as any)?.has_diff === 'boolean') {
+    return (log as any).has_diff;
+  }
   return Boolean(
     (log.old_values && Object.keys(log.old_values).length > 0) ||
       (log.new_values && Object.keys(log.new_values).length > 0)
@@ -446,7 +449,7 @@ export default function PlatformStoresPage() {
         </div>
 
         {/* Filter and Search Bar */}
-        <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 shadow-card flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="w-full sm:w-[340px]">
             <Input
               type="text"
@@ -492,7 +495,7 @@ export default function PlatformStoresPage() {
         </div>
 
         {/* Stores Table */}
-        <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-xs overflow-hidden">
+        <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -863,7 +866,7 @@ export default function PlatformStoresPage() {
                   </p>
                 </div>
               ) : (
-                <div className="bg-white rounded-[10px] border border-[#e5ece8] overflow-hidden shadow-xs">
+                <div className="bg-white rounded-[10px] border border-[#e5ece8] overflow-hidden shadow-card">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
@@ -901,7 +904,7 @@ export default function PlatformStoresPage() {
                               <td className="py-3 px-3.5 whitespace-nowrap">
                                 <div className="font-semibold text-[#1c302b]">{userName}</div>
                                 {roleLabel && (
-                                  <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#f1f5f3] text-[#55655d]">
+                                  <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#f1f5f3] text-[#55655d]">
                                     {roleLabel}
                                   </span>
                                 )}
@@ -983,11 +986,13 @@ export default function PlatformStoresPage() {
       )}
 
       {/* Modal đối chiếu JSON Diff (Old vs New Values) */}
-      <AuditDiffModal
-        isOpen={Boolean(selectedLogForDiff)}
-        onClose={() => setSelectedLogForDiff(null)}
-        log={selectedLogForDiff}
-      />
+      {selectedLogForDiff && (
+        <AuditDiffModal
+          isOpen={Boolean(selectedLogForDiff)}
+          onClose={() => setSelectedLogForDiff(null)}
+          log={selectedLogForDiff}
+        />
+      )}
     </AppShell>
   );
 }

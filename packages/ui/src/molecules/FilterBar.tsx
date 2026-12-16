@@ -22,7 +22,7 @@ export interface FilterBarProps {
 export const FilterBar: React.FC<FilterBarProps> = ({
   searchValue,
   onSearchChange,
-  searchPlaceholder = '⌕  Tìm mã đơn, khách hàng...',
+  searchPlaceholder = 'Tìm mã đơn, khách hàng...',
   selectValue,
   onSelectChange,
   selectOptions,

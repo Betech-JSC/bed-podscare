@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider, ConfirmProvider, useToast, resolveOrderStatus } from '@podscare/ui';
@@ -10,11 +10,15 @@ import {
   branchService,
   deviceService,
   authService,
-  tenantService,
   defaultHttpClient,
 } from '@podscare/api-client';
 
 import { NotificationProvider } from './providers/NotificationProvider';
+import {
+  fetchDevicesDedup,
+  fetchCategoriesDedup,
+  invalidateDeviceCatalogDedup,
+} from './devices/deviceCatalogDedup';
 import { ShiftProvider } from './providers/ShiftProvider';
 
 export * from './providers/NotificationProvider';
@@ -40,6 +44,7 @@ export interface PodsCareContextType {
   setBranch: (branch: string, branchId?: string | number) => void;
   branches: BranchItem[];
   fetchBranches: () => Promise<void>;
+  ensureBranches: () => Promise<void>;
   orders: RepairOrder[];
   addOrder: (order: RepairOrder) => void;
   updateOrder: (order: RepairOrder) => void;
@@ -48,6 +53,7 @@ export interface PodsCareContextType {
   queryClient: QueryClient;
   deviceProfiles: DeviceProfile[];
   fetchDeviceProfiles: () => Promise<void>;
+  ensureDeviceCatalog: () => Promise<void>;
   categories: string[];
   addCategory: (name: string) => void;
   addOrUpdateProfile: (profile: DeviceProfile) => void;
@@ -82,6 +88,7 @@ export const ORDER_QUERY_KEYS = [
   'tech-orders',
   'qc-orders',
   'qc-pending-orders',
+  'orders-sidebar-counts',
 ] as const;
 
 export const invalidateOrdersQuery = async (client: QueryClient) => {
@@ -91,8 +98,122 @@ export const invalidateOrdersQuery = async (client: QueryClient) => {
     client.invalidateQueries({ queryKey: ['tech-orders'] }),
     client.invalidateQueries({ queryKey: ['qc-orders'] }),
     client.invalidateQueries({ queryKey: ['qc-pending-orders'] }),
+    client.invalidateQueries({ queryKey: ['orders-sidebar-counts'] }),
   ]);
 };
+
+export const PUBLIC_EXACT_ROUTES = new Set<string>([
+  '/',
+  '/login',
+  '/register',
+  '/privacy',
+  '/terms',
+  '/sla',
+  '/billing-policy',
+  '/changelog',
+]);
+
+export function isPublicAppRoute(pathname?: string | null): boolean {
+  if (!pathname) return false;
+  if (PUBLIC_EXACT_ROUTES.has(pathname)) return true;
+  return pathname.startsWith('/track');
+}
+
+export const BRANCHES_AUTO_ROUTES = ['/branches', '/users', '/repairs', '/customers'] as const;
+export const DEVICE_CATALOG_AUTO_ROUTES = ['/devices', '/repairs', '/customers'] as const;
+
+export function shouldAutoFetchBranches(pathname?: string | null): boolean {
+  if (!pathname) return false;
+  return BRANCHES_AUTO_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
+}
+
+export function shouldAutoFetchDeviceCatalog(pathname?: string | null): boolean {
+  if (!pathname) return false;
+  return DEVICE_CATALOG_AUTO_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
+}
+
+function persistLoginSession(data: { token: string; user: any }) {
+  const rawRole = (data.user.role || 'admin') as string;
+  const normRole = (rawRole === 'technician' ? 'tech' : rawRole) as UserRole;
+  const isSuperAdmin = normRole === 'super_admin';
+  const isAdmin = normRole === 'admin';
+  const userBranchId = isSuperAdmin
+    ? null
+    : data.user.branch_id ?? data.user.branch?.id ?? null;
+  const userBranchName = isSuperAdmin
+    ? 'Nền tảng FIXO'
+    : data.user.branch?.name ||
+      (typeof data.user.branch === 'string' && data.user.branch ? data.user.branch : null) ||
+      (userBranchId !== null ? 'Chi nhánh FIXO' : 'Chưa phân công');
+
+  const profile: UserProfile = {
+    id: data.user.id,
+    name: data.user.name,
+    role: normRole,
+    roleLabel:
+      normRole === 'super_admin'
+        ? 'Quản trị Nền tảng'
+        : normRole === 'admin'
+        ? 'Quản trị viên'
+        : normRole === 'cskh'
+        ? 'CSKH Tiếp nhận'
+        : normRole === 'tech'
+        ? 'Kỹ thuật viên'
+        : normRole === 'qc'
+        ? 'Kiểm định QC'
+        : 'Nhân viên kho',
+    branch: userBranchName,
+    branch_id: userBranchId,
+    initials: (data.user.name || 'SA')
+      .split(' ')
+      .map((w: string) => w[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase(),
+    email: data.user.email,
+    phone: data.user.phone,
+    avatar_url: data.user.avatar_url,
+    tenant_id: isSuperAdmin ? null : data.user.tenant_id ?? (data.user.tenant?.id || null),
+    tenant: isSuperAdmin ? null : data.user.tenant || null,
+  };
+
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('podscare_token', data.token);
+    localStorage.setItem('podscare_user', JSON.stringify(profile));
+    localStorage.setItem('podscare_role', normRole);
+    if (isAdmin) {
+      try {
+        localStorage.setItem('podscare_branch', 'Tất cả chi nhánh');
+        localStorage.setItem('podscare_branch_id', 'all');
+      } catch {
+        // ignore
+      }
+    } else if (!isSuperAdmin) {
+      try {
+        localStorage.setItem('podscare_branch', userBranchName);
+        if (userBranchId !== null) {
+          localStorage.setItem('podscare_branch_id', String(userBranchId));
+        } else {
+          localStorage.removeItem('podscare_branch_id');
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.cookie = `podscare_session_token=${encodeURIComponent(data.token)}; path=/; max-age=${30 * 86400}; SameSite=Lax`;
+  }
+
+  defaultHttpClient.setToken(data.token);
+
+  return { profile, normRole, userBranchName, userBranchId, isSuperAdmin, isAdmin };
+}
 
 export const DEFAULT_MASTER_BRANCHES: BranchItem[] = [
   {
@@ -377,23 +498,10 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [isAuthenticated, token]);
 
-  const fetchTenantBranding = useCallback(async () => {
-    if (!isAuthenticated || !token) return;
-    if (role === 'super_admin' || userProfile?.role === 'super_admin') return;
-    try {
-      const res = await tenantService.getSettings();
-      if (res?.success && res.data) {
-        updateTenantBranding(res.data);
-      }
-    } catch (e) {
-      console.warn('Could not fetch tenant branding settings from API:', e);
-    }
-  }, [isAuthenticated, token, role, userProfile?.role, updateTenantBranding]);
-
   // Nạp danh sách chi nhánh từ API và đồng bộ localStorage
   const fetchBranches = useCallback(async () => {
     if (!isAuthenticated || !token) return;
-    if (role === 'super_admin' || userProfile?.role === 'super_admin' || pathname?.startsWith('/platform')) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin') return;
     try {
       const res = await branchService.getBranches();
       const raw = res?.data;
@@ -433,17 +541,17 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch (e) {
       console.warn('Could not fetch branches from API:', e);
     }
-  }, [isAuthenticated, token, role, userProfile?.role, pathname]);
+  }, [isAuthenticated, token, role, userProfile?.role]);
 
   // Nạp danh mục thiết bị từ API song song (Promise.allSettled) và đồng bộ localStorage
   const fetchDeviceProfiles = useCallback(async () => {
     if (!isAuthenticated || !token) return;
-    if (role === 'super_admin' || userProfile?.role === 'super_admin' || pathname?.startsWith('/platform')) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin') return;
     try {
       const [devicesOutcome, tplOutcome, catOutcome] = await Promise.allSettled([
-        deviceService.getDevices(),
+        fetchDevicesDedup(() => deviceService.getDevices()),
         deviceService.getChecklistTemplate(),
-        deviceService.getCategories(),
+        fetchCategoriesDedup(() => deviceService.getCategories()),
       ]);
 
       let defaultChecks = [
@@ -524,7 +632,7 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch (e) {
       console.warn('Could not fetch device profiles from API:', e);
     }
-  }, [isAuthenticated, token, role, userProfile?.role, pathname]);
+  }, [isAuthenticated, token, role, userProfile?.role]);
 
   // Sync auth, role, branch and cached data from localStorage on mount
   useEffect(() => {
@@ -664,22 +772,79 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
-  // Kích hoạt nạp định danh phiên (/auth/me), chi nhánh, cấu hình thương hiệu và danh mục thiết bị từ API khi đã đăng nhập
+  // Dedup refs cho on-demand / route-gated catalog (branches & devices*)
+  const branchesLoadedRef = React.useRef<boolean>(false);
+  const branchesInFlightRef = React.useRef<Promise<void> | null>(null);
+  const deviceCatalogLoadedRef = React.useRef<boolean>(false);
+  const deviceCatalogInFlightRef = React.useRef<Promise<void> | null>(null);
+
+  const prevTokenRef = React.useRef<string | null>(null);
+
+  useEffect(() => {
+    const prevToken = prevTokenRef.current;
+    prevTokenRef.current = token;
+    branchesLoadedRef.current = false;
+    branchesInFlightRef.current = null;
+    deviceCatalogLoadedRef.current = false;
+    deviceCatalogInFlightRef.current = null;
+    // Chỉ xóa dedup cache khi đổi tài khoản (tokenA -> tokenB) hoặc logout (token -> null),
+    // KHÔNG xóa lúc initial hydration (null -> token) để giữ in-flight Promise từ /devices mount.
+    if (prevToken !== null && prevToken !== token) {
+      invalidateDeviceCatalogDedup();
+    }
+  }, [token]);
+
+  const ensureBranches = useCallback(async () => {
+    if (!isAuthenticated || !token) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin') return;
+    if (branchesLoadedRef.current) return;
+    if (branchesInFlightRef.current) return branchesInFlightRef.current;
+
+    const promise = fetchBranches()
+      .then(() => {
+        branchesLoadedRef.current = true;
+      })
+      .finally(() => {
+        branchesInFlightRef.current = null;
+      });
+    branchesInFlightRef.current = promise;
+    return promise;
+  }, [isAuthenticated, token, role, userProfile?.role, fetchBranches]);
+
+  const ensureDeviceCatalog = useCallback(async () => {
+    if (!isAuthenticated || !token) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin') return;
+    if (deviceCatalogLoadedRef.current) return;
+    if (deviceCatalogInFlightRef.current) return deviceCatalogInFlightRef.current;
+
+    const promise = fetchDeviceProfiles()
+      .then(() => {
+        deviceCatalogLoadedRef.current = true;
+      })
+      .finally(() => {
+        deviceCatalogInFlightRef.current = null;
+      });
+    deviceCatalogInFlightRef.current = promise;
+    return promise;
+  }, [isAuthenticated, token, role, userProfile?.role, fetchDeviceProfiles]);
+
+  // Kích hoạt nạp định danh phiên (/auth/me — đã bao gồm tenant branding/plan) khi đã đăng nhập
   useEffect(() => {
     if (isAuthenticated && token) {
       syncCurrentUserFromMe();
-      fetchBranches();
-      fetchDeviceProfiles();
-      fetchTenantBranding();
     }
-  }, [
-    isAuthenticated,
-    token,
-    syncCurrentUserFromMe,
-    fetchBranches,
-    fetchDeviceProfiles,
-    fetchTenantBranding,
-  ]);
+  }, [isAuthenticated, token, syncCurrentUserFromMe]);
+
+  // Route-gated + dedup: chỉ tự động tải /branches và /devices* trên các trang thật sự cần
+  useEffect(() => {
+    if (!isAuthenticated || !token) return;
+    if (shouldAutoFetchBranches(pathname)) {
+      void ensureBranches();
+    }
+    if (shouldAutoFetchDeviceCatalog(pathname)) {
+      void ensureDeviceCatalog();
+    }
+  }, [isAuthenticated, token, pathname, ensureBranches, ensureDeviceCatalog]);
 
   const tenantRef = React.useRef(userProfile?.tenant || tenantBranding || undefined);
   React.useEffect(() => {
@@ -688,7 +853,7 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const fetchOrders = useCallback(async (targetBranchId?: string | number, dateFilter: OrderDateFilter = 'today') => {
     if (!isAuthenticated || !token) return;
-    if (role === 'super_admin' || userProfile?.role === 'super_admin' || pathname?.startsWith('/platform')) return;
+    if (role === 'super_admin' || userProfile?.role === 'super_admin') return;
     try {
       const activeBranchId = targetBranchId !== undefined ? targetBranchId : branchId;
       const isAdminUser =
@@ -812,21 +977,18 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
       console.warn('Could not fetch orders from API:', e);
       setOrders([]);
     }
-  }, [branchId, isAuthenticated, token, userProfile?.role, role, queryClient, pathname]);
+  }, [branchId, isAuthenticated, token, userProfile?.role, role, queryClient]);
+
+  const shouldAutoFetchOrders = useCallback((_targetPath?: string | null) => {
+    // Toàn bộ các trang đều tự nạp dữ liệu server-side riêng, không auto-fetch danh sách đơn toàn cục
+    return false;
+  }, []);
 
   useEffect(() => {
-    if (isAuthenticated && token) {
-      // Các trang /repairs, /tech, /qc đã có useQuery nạp danh sách đơn riêng, không gọi trùng fetchOrders() lúc mount
-      const hasOwnOrderQuery =
-        pathname?.startsWith('/repairs') ||
-        pathname?.startsWith('/tech') ||
-        pathname?.startsWith('/qc') ||
-        pathname?.startsWith('/platform');
-      if (!hasOwnOrderQuery) {
-        fetchOrders(branchId);
-      }
+    if (isAuthenticated && token && shouldAutoFetchOrders(pathname)) {
+      fetchOrders(branchId);
     }
-  }, [branchId, fetchOrders, isAuthenticated, token, pathname]);
+  }, [branchId, fetchOrders, isAuthenticated, token, pathname, shouldAutoFetchOrders]);
 
   // Helper tập trung để invalidate React Query cache và làm mới danh sách đơn hàng
   const invalidateOrders = useCallback(async () => {
@@ -837,21 +999,17 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
         queryClient.invalidateQueries({ queryKey: ['tech-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['qc-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['qc-pending-orders'] }),
+        queryClient.invalidateQueries({ queryKey: ['orders-sidebar-counts'] }),
       ]);
     } catch {
       // ignore
     }
-    const hasOwnOrderQuery =
-      pathname?.startsWith('/repairs') ||
-      pathname?.startsWith('/tech') ||
-      pathname?.startsWith('/qc') ||
-      pathname?.startsWith('/platform');
-    if (!hasOwnOrderQuery) {
+    if (shouldAutoFetchOrders(pathname)) {
       await fetchOrders(branchId, role === 'admin' ? '30_days' : 'today');
     }
-  }, [queryClient, fetchOrders, branchId, role, pathname]);
+  }, [queryClient, fetchOrders, branchId, role, pathname, shouldAutoFetchOrders]);
 
-  const setBranch = (newBranchName: string, newBranchId?: string | number) => {
+  const setBranch = useCallback((newBranchName: string, newBranchId?: string | number) => {
     // Non-Admin không được phép thay đổi chi nhánh (Strict Branch Isolation)
     if (role !== 'admin') {
       return;
@@ -869,10 +1027,12 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // ignore
     }
-    fetchOrders(resolvedId);
-  };
+    if (shouldAutoFetchOrders(pathname)) {
+      fetchOrders(resolvedId);
+    }
+  }, [role, branches, shouldAutoFetchOrders, pathname, fetchOrders]);
 
-  const setRole = (newRole: UserRole) => {
+  const setRole = useCallback((newRole: UserRole) => {
     setRoleState(newRole);
     localStorage.setItem('podscare_role', newRole);
     if (userProfile) {
@@ -910,65 +1070,16 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
       } catch {
         // ignore
       }
-      fetchOrders(enforcedBranchId ?? '');
+      if (shouldAutoFetchOrders(pathname)) {
+        fetchOrders(enforcedBranchId ?? '');
+      }
     }
-  };
+  }, [userProfile, shouldAutoFetchOrders, pathname, fetchOrders]);
 
-  const login = (data: { token: string; user: any }) => {
-    const rawRole = (data.user.role || 'admin') as string;
-    const normRole = (rawRole === 'technician' ? 'tech' : rawRole) as UserRole;
-    const isSuperAdmin = normRole === 'super_admin';
-    const isAdmin = normRole === 'admin';
-    const userBranchId = isSuperAdmin
-      ? null
-      : data.user.branch_id ?? data.user.branch?.id ?? null;
-    const userBranchName = isSuperAdmin
-      ? 'Nền tảng FIXO'
-      : data.user.branch?.name ||
-        (typeof data.user.branch === 'string' && data.user.branch ? data.user.branch : null) ||
-        (userBranchId !== null ? 'Chi nhánh FIXO' : 'Chưa phân công');
+  const login = useCallback((data: { token: string; user: any }) => {
+    const { profile, normRole, userBranchName, userBranchId, isSuperAdmin, isAdmin } =
+      persistLoginSession(data);
 
-    const profile: UserProfile = {
-      id: data.user.id,
-      name: data.user.name,
-      role: normRole,
-      roleLabel:
-        normRole === 'super_admin'
-          ? 'Quản trị Nền tảng'
-          : normRole === 'admin'
-          ? 'Quản trị viên'
-          : normRole === 'cskh'
-          ? 'CSKH Tiếp nhận'
-          : normRole === 'tech'
-          ? 'Kỹ thuật viên'
-          : normRole === 'qc'
-          ? 'Kiểm định QC'
-          : 'Nhân viên kho',
-      branch: userBranchName,
-      branch_id: userBranchId,
-      initials: (data.user.name || 'SA')
-        .split(' ')
-        .map((w: string) => w[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase(),
-      email: data.user.email,
-      phone: data.user.phone,
-      avatar_url: data.user.avatar_url,
-      tenant_id: isSuperAdmin ? null : data.user.tenant_id ?? (data.user.tenant?.id || null),
-      tenant: isSuperAdmin ? null : data.user.tenant || null,
-    };
-
-    localStorage.setItem('podscare_token', data.token);
-    localStorage.setItem('podscare_user', JSON.stringify(profile));
-    localStorage.setItem('podscare_role', normRole);
-
-    // Đồng bộ session cookie cho Next.js Edge Middleware
-    if (typeof document !== 'undefined') {
-      document.cookie = `podscare_session_token=${encodeURIComponent(data.token)}; path=/; max-age=${30 * 86400}; SameSite=Lax`;
-    }
-
-    defaultHttpClient.setToken(data.token);
     setToken(data.token);
     setUserProfile(profile);
     setTenantBranding(profile.tenant || null);
@@ -981,31 +1092,19 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
     } else if (isAdmin) {
       setBranchState('Tất cả chi nhánh');
       setBranchIdState('all');
-      try {
-        localStorage.setItem('podscare_branch', 'Tất cả chi nhánh');
-        localStorage.setItem('podscare_branch_id', 'all');
-      } catch {
-        // ignore
+      if (shouldAutoFetchOrders(pathname)) {
+        fetchOrders('all');
       }
-      fetchOrders('all');
     } else {
       setBranchState(userBranchName);
       setBranchIdState(userBranchId ?? '');
-      try {
-        localStorage.setItem('podscare_branch', userBranchName);
-        if (userBranchId !== null) {
-          localStorage.setItem('podscare_branch_id', String(userBranchId));
-        } else {
-          localStorage.removeItem('podscare_branch_id');
-        }
-      } catch {
-        // ignore
+      if (shouldAutoFetchOrders(pathname)) {
+        fetchOrders(userBranchId ?? '');
       }
-      fetchOrders(userBranchId ?? '');
     }
-  };
+  }, [fetchOrders, pathname, shouldAutoFetchOrders]);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await authService.logout().catch((err) => {
         console.warn('Backend logout API returned error (safe fallback ignored):', err);
@@ -1023,6 +1122,11 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
         localStorage.removeItem('podscare_categories');
         document.cookie = 'podscare_session_token=; path=/; max-age=0; SameSite=Lax';
       }
+      branchesLoadedRef.current = false;
+      branchesInFlightRef.current = null;
+      deviceCatalogLoadedRef.current = false;
+      deviceCatalogInFlightRef.current = null;
+      invalidateDeviceCatalogDedup();
       queryClient.clear();
       defaultHttpClient.setToken(null);
       setToken(null);
@@ -1032,25 +1136,23 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsAuthenticated(false);
       setOrders([]);
     }
-  };
+  }, [queryClient]);
 
   const currentUser: UserProfile | null = userProfile;
 
-  const addOrder = (order: RepairOrder) => {
+  const addOrder = useCallback((order: RepairOrder) => {
     setOrders((prev) => [order, ...prev]);
-  };
+  }, []);
 
-  const updateOrder = (order: RepairOrder) => {
+  const updateOrder = useCallback((order: RepairOrder) => {
     setOrders((prev) => prev.map((o) => (o.id === order.id ? order : o)));
-  };
+  }, []);
 
-  const addCategory = (name: string) => {
-    if (!categories.includes(name)) {
-      setCategories((prev) => [...prev, name]);
-    }
-  };
+  const addCategory = useCallback((name: string) => {
+    setCategories((prev) => (prev.includes(name) ? prev : [...prev, name]));
+  }, []);
 
-  const addOrUpdateProfile = (profile: DeviceProfile) => {
+  const addOrUpdateProfile = useCallback((profile: DeviceProfile) => {
     setDeviceProfiles((prev) => {
       const idx = prev.findIndex((p) => p.name === profile.name);
       if (idx >= 0) {
@@ -1060,41 +1162,76 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return [...prev, profile];
     });
-  };
+  }, []);
+
+  const contextValue = useMemo<PodsCareContextType>(
+    () => ({
+      role,
+      setRole,
+      currentUser,
+      tenantBranding,
+      updateTenantBranding,
+      branch,
+      branchId,
+      setBranch,
+      branches,
+      fetchBranches,
+      ensureBranches,
+      orders,
+      addOrder,
+      updateOrder,
+      refreshOrders: fetchOrders,
+      invalidateOrders,
+      queryClient,
+      deviceProfiles,
+      fetchDeviceProfiles,
+      ensureDeviceCatalog,
+      categories,
+      addCategory,
+      addOrUpdateProfile,
+      token,
+      isAuthenticated,
+      isLoadingAuth,
+      login,
+      logout,
+      isMounted,
+    }),
+    [
+      role,
+      setRole,
+      currentUser,
+      tenantBranding,
+      updateTenantBranding,
+      branch,
+      branchId,
+      setBranch,
+      branches,
+      fetchBranches,
+      ensureBranches,
+      orders,
+      addOrder,
+      updateOrder,
+      fetchOrders,
+      invalidateOrders,
+      queryClient,
+      deviceProfiles,
+      fetchDeviceProfiles,
+      ensureDeviceCatalog,
+      categories,
+      addCategory,
+      addOrUpdateProfile,
+      token,
+      isAuthenticated,
+      isLoadingAuth,
+      login,
+      logout,
+      isMounted,
+    ]
+  );
 
   return (
     <QueryClientProvider client={queryClient}>
-      <PodsCareContext.Provider
-        value={{
-          role,
-          setRole,
-          currentUser,
-          tenantBranding,
-          updateTenantBranding,
-          branch,
-          branchId,
-          setBranch,
-          branches,
-          fetchBranches,
-          orders,
-          addOrder,
-          updateOrder,
-          refreshOrders: fetchOrders,
-          invalidateOrders,
-          queryClient,
-          deviceProfiles,
-          fetchDeviceProfiles,
-          categories,
-          addCategory,
-          addOrUpdateProfile,
-          token,
-          isAuthenticated,
-          isLoadingAuth,
-          login,
-          logout,
-          isMounted,
-        }}
-      >
+      <PodsCareContext.Provider value={contextValue}>
         <NotificationProvider
           tenantId={
             (currentUser?.role || role) === 'super_admin'
@@ -1124,10 +1261,116 @@ const PodsCareProvidersCore: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 };
 
+// Lightweight provider cho public routes (/, /login, /register, /track*, /privacy, /terms, /sla, /billing-policy, /changelog):
+// Không mount PodsCareProvidersCore, NotificationProvider hay ShiftProvider và không gọi bất kỳ API nào lúc F5.
+const PublicRouteProviders: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [queryClient] = useState(() => new QueryClient());
+  const [isMounted, setIsMounted] = useState(false);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [token, setToken] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+    try {
+      const savedToken = localStorage.getItem('podscare_token');
+      const savedUserStr = localStorage.getItem('podscare_user');
+      if (savedToken && savedUserStr) {
+        const parsedUser = JSON.parse(savedUserStr) as UserProfile;
+        defaultHttpClient.setToken(savedToken);
+        setToken(savedToken);
+        setCurrentUser(parsedUser);
+        setIsAuthenticated(true);
+      } else {
+        defaultHttpClient.setToken(null);
+        setToken(null);
+        setCurrentUser(null);
+        setIsAuthenticated(false);
+      }
+    } catch {
+      defaultHttpClient.setToken(null);
+      setToken(null);
+      setCurrentUser(null);
+      setIsAuthenticated(false);
+    } finally {
+      setIsLoadingAuth(false);
+    }
+  }, []);
+
+  const login = useCallback((data: { token: string; user: any }) => {
+    const { profile } = persistLoginSession(data);
+    setToken(data.token);
+    setCurrentUser(profile);
+    setIsAuthenticated(true);
+  }, []);
+
+  const logout = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('podscare_token');
+      localStorage.removeItem('podscare_user');
+      localStorage.removeItem('podscare_role');
+      document.cookie = 'podscare_session_token=; path=/; max-age=0; SameSite=Lax';
+    }
+    defaultHttpClient.setToken(null);
+    setToken(null);
+    setCurrentUser(null);
+    setIsAuthenticated(false);
+  }, []);
+
+  const noopAsync = useCallback(async () => {}, []);
+  const noop = useCallback(() => {}, []);
+
+  const contextValue = useMemo<PodsCareContextType>(
+    () => ({
+      role: currentUser?.role || 'admin',
+      setRole: noop,
+      currentUser,
+      tenantBranding: currentUser?.tenant || null,
+      updateTenantBranding: noop,
+      branch: currentUser?.branch || 'Tất cả chi nhánh',
+      branchId: currentUser?.branch_id ?? 'all',
+      setBranch: noop,
+      branches: DEFAULT_MASTER_BRANCHES,
+      fetchBranches: noopAsync,
+      ensureBranches: noopAsync,
+      orders: [],
+      addOrder: noop,
+      updateOrder: noop,
+      refreshOrders: noopAsync,
+      invalidateOrders: noopAsync,
+      queryClient,
+      deviceProfiles: [],
+      fetchDeviceProfiles: noopAsync,
+      ensureDeviceCatalog: noopAsync,
+      categories: [],
+      addCategory: noop,
+      addOrUpdateProfile: noop,
+      token,
+      isAuthenticated,
+      isLoadingAuth,
+      login,
+      logout,
+      isMounted,
+    }),
+    [currentUser, queryClient, token, isAuthenticated, isLoadingAuth, login, logout, isMounted, noop, noopAsync]
+  );
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <PodsCareContext.Provider value={contextValue}>
+        <ToastProvider>
+          <ConfirmProvider>{children}</ConfirmProvider>
+        </ToastProvider>
+      </PodsCareContext.Provider>
+    </QueryClientProvider>
+  );
+};
+
 export const Providers: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
-  if (pathname?.startsWith('/video-studio') || pathname?.startsWith('/threads')) {
-    return <>{children}</>;
+  if (isPublicAppRoute(pathname)) {
+    return <PublicRouteProviders>{children}</PublicRouteProviders>;
   }
   return <PodsCareProvidersCore>{children}</PodsCareProvidersCore>;
 };

@@ -73,7 +73,7 @@ export const HandoverTechModal: React.FC<HandoverTechModalProps> = ({
 
     setLoadingTechs(true);
     userService
-      .getUsers({ role: 'technician', is_active: true, per_page: 'all', all: true })
+      .getOptions({ role: 'technician', is_active: true, limit: 200 })
       .then((res: any) => {
         if (!active) return;
         const list = Array.isArray(res?.data?.data)
@@ -205,7 +205,7 @@ export const HandoverTechModal: React.FC<HandoverTechModalProps> = ({
             size="md"
             disabled={isSubmitting || !isNotesValid}
             onClick={handleSubmit}
-            className="bg-[#176b58] hover:bg-[#125848] text-white font-bold flex items-center gap-1.5 shadow-xs px-5"
+            className="bg-[#176b58] hover:bg-[#125848] text-white font-bold flex items-center gap-1.5 shadow-card px-5"
           >
             <span>{isSubmitting ? 'Đang chuyển giao...' : 'Xác nhận bàn giao'}</span>
           </Button>
@@ -294,7 +294,7 @@ export const HandoverTechModal: React.FC<HandoverTechModalProps> = ({
                   }}
                   className={`p-3 rounded-[8px] border-2 cursor-pointer transition-all flex items-start gap-2.5 ${
                     isSelected
-                      ? 'border-[#176b58] bg-[#eaf4ef] shadow-2xs'
+                      ? 'border-[#176b58] bg-[#eaf4ef] shadow-sm'
                       : 'border-[#e0e8e4] bg-white hover:bg-[#fbfcfb] hover:border-[#b8d0c5]'
                   }`}
                 >

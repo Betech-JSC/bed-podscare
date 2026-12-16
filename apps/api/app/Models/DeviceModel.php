@@ -31,6 +31,21 @@ class DeviceModel extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            \App\Support\CatalogCache::bump('devices');
+            \App\Support\CatalogCache::bump('services');
+            \App\Support\CatalogCache::bump('common_issues');
+        });
+
+        static::deleted(function () {
+            \App\Support\CatalogCache::bump('devices');
+            \App\Support\CatalogCache::bump('services');
+            \App\Support\CatalogCache::bump('common_issues');
+        });
+    }
+
     public function checklistTemplates(): HasMany
     {
         return $this->hasMany(ChecklistTemplate::class);

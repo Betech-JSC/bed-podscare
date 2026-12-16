@@ -151,19 +151,23 @@ class KpiDashboardBreakdownExcelFieldsTest extends TestCase
 
         $todayStr = $now->toDateString();
 
-        $response = $this->actingAs($this->adminUser, 'sanctum')
+        // Wave 3: /kpi/dashboard không còn nhồi mảng breakdown; chi tiết nằm tại /kpi/orders-breakdown
+        $dashResponse = $this->actingAs($this->adminUser, 'sanctum')
             ->getJson("/api/v1/kpi/dashboard?branch_id={$this->branch->id}&date={$todayStr}");
+        $dashResponse->assertStatus(200);
+        $this->assertArrayNotHasKey('selected_date_orders_breakdown', $dashResponse->json('data'));
+        $this->assertArrayNotHasKey('monthly_orders_breakdown', $dashResponse->json('data'));
 
-        $response->assertStatus(200);
+        foreach (['day', 'month'] as $period) {
+            $response = $this->actingAs($this->adminUser, 'sanctum')
+                ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date={$todayStr}&period={$period}&per_page=all");
+            $response->assertStatus(200);
 
-        $data = $response->json('data');
-        $this->assertIsArray($data['selected_date_orders_breakdown']);
-        $this->assertIsArray($data['monthly_orders_breakdown']);
-        $this->assertCount(2, $data['selected_date_orders_breakdown']);
-        $this->assertCount(2, $data['monthly_orders_breakdown']);
+            $items = $response->json('data.data');
+            $this->assertIsArray($items);
+            $this->assertCount(2, $items);
 
-        foreach (['selected_date_orders_breakdown', 'monthly_orders_breakdown'] as $breakdownKey) {
-            $byCode = collect($data[$breakdownKey])->keyBy('order_code');
+            $byCode = collect($items)->keyBy('order_code');
 
             $this->assertArrayHasKey($orderOne->order_code, $byCode);
             $this->assertArrayHasKey($orderTwo->order_code, $byCode);
@@ -238,14 +242,14 @@ class KpiDashboardBreakdownExcelFieldsTest extends TestCase
 
         $response = $this->actingAs($this->adminUser, 'sanctum')
             ->getJson(sprintf(
-                '/api/v1/kpi/dashboard?branch_id=%d&from_date=%s&to_date=%s',
+                '/api/v1/kpi/orders-breakdown?branch_id=%d&period=day&from_date=%s&to_date=%s&per_page=all',
                 $this->branch->id,
                 $lastMonthDate->copy()->startOfMonth()->toDateString(),
                 $now->toDateString()
             ));
 
         $response->assertStatus(200);
-        $byCode = collect($response->json('data.selected_date_orders_breakdown'))->keyBy('order_code');
+        $byCode = collect($response->json('data.data'))->keyBy('order_code');
         $this->assertArrayHasKey($oldOrder->order_code, $byCode);
 
         $row = $byCode[$oldOrder->order_code];

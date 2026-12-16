@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class SystemSetting extends Model
 {
@@ -20,16 +21,70 @@ class SystemSetting extends Model
      */
     protected static array $memoryCache = [];
 
+    /**
+     * Theo dõi các khóa đã lưu cross-request cache để hỗ trợ clearCache().
+     *
+     * @var array<string, bool>
+     */
+    protected static array $cachedKeys = [];
+
+    protected static function cacheKey(string $key): string
+    {
+        return "system_setting:{$key}";
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (SystemSetting $setting) {
+            $key = (string) $setting->key;
+            unset(self::$memoryCache[$key]);
+            try {
+                Cache::forget(self::cacheKey($key));
+            } catch (\Throwable) {
+                // Ignore cache store errors
+            }
+        });
+
+        static::deleted(function (SystemSetting $setting) {
+            $key = (string) $setting->key;
+            unset(self::$memoryCache[$key]);
+            try {
+                Cache::forget(self::cacheKey($key));
+            } catch (\Throwable) {
+                // Ignore cache store errors
+            }
+        });
+    }
+
     public static function get(string $key, mixed $default = null): mixed
     {
         if (array_key_exists($key, self::$memoryCache)) {
             return self::$memoryCache[$key] ?? $default;
         }
 
+        $cacheKey = self::cacheKey($key);
+        try {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached) && array_key_exists('found', $cached)) {
+                self::$cachedKeys[$key] = true;
+                self::$memoryCache[$key] = $cached['found'] ? $cached['value'] : null;
+
+                return $cached['found'] ? ($cached['value'] ?? $default) : $default;
+            }
+        } catch (\Throwable) {
+            // Fall back to DB
+        }
+
         try {
             $setting = static::where('key', $key)->first();
             if (! $setting) {
                 self::$memoryCache[$key] = null;
+                self::$cachedKeys[$key] = true;
+                try {
+                    Cache::put($cacheKey, ['found' => false, 'value' => null], 600);
+                } catch (\Throwable) {
+                    // Ignore cache store errors
+                }
 
                 return $default;
             }
@@ -37,6 +92,13 @@ class SystemSetting extends Model
             $decoded = json_decode((string) $setting->value, true);
             $resolved = json_last_error() === JSON_ERROR_NONE ? $decoded : $setting->value;
             self::$memoryCache[$key] = $resolved;
+            self::$cachedKeys[$key] = true;
+
+            try {
+                Cache::put($cacheKey, ['found' => true, 'value' => $resolved], 600);
+            } catch (\Throwable) {
+                // Ignore cache store errors
+            }
 
             return $resolved ?? $default;
         } catch (\Throwable) {
@@ -55,15 +117,55 @@ class SystemSetting extends Model
             );
 
             $decoded = json_decode((string) $val, true);
-            self::$memoryCache[$key] = json_last_error() === JSON_ERROR_NONE ? $decoded : $val;
+            $resolved = json_last_error() === JSON_ERROR_NONE ? $decoded : $val;
+
+            try {
+                Cache::forget(self::cacheKey($key));
+            } catch (\Throwable) {
+                // Ignore cache store errors
+            }
+
+            self::$memoryCache[$key] = $resolved;
+            self::$cachedKeys[$key] = true;
         } catch (\Throwable) {
             // Silently handle if table is not available
         }
     }
 
-    public static function clearCache(): void
+    public static function clearMemoryCache(): void
     {
         self::$memoryCache = [];
+    }
+
+    public static function clearCache(?string $key = null): void
+    {
+        if ($key !== null) {
+            unset(self::$memoryCache[$key], self::$cachedKeys[$key]);
+            try {
+                Cache::forget(self::cacheKey($key));
+            } catch (\Throwable) {
+                // Ignore cache store errors
+            }
+
+            return;
+        }
+
+        $keys = array_unique(array_merge(
+            ['platform_sepay_config'],
+            array_keys(self::$memoryCache),
+            array_keys(self::$cachedKeys)
+        ));
+
+        self::$memoryCache = [];
+        self::$cachedKeys = [];
+
+        try {
+            foreach ($keys as $k) {
+                Cache::forget(self::cacheKey((string) $k));
+            }
+        } catch (\Throwable) {
+            // Ignore cache store errors
+        }
     }
 
     /**

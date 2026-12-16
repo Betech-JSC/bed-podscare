@@ -192,7 +192,7 @@ export default function KPIPage() {
           />
         </div>
 
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
           {isLoading ? (
             <TableSkeleton rows={5} cols={7} />
           ) : sortedStaff.length === 0 ? (

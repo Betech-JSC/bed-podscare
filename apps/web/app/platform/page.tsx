@@ -166,7 +166,7 @@ export default function PlatformDashboardPage() {
         {/* 4 Flat KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Active Stores */}
-          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-xs">
+          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-card">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-bold text-[#718279] uppercase tracking-wider">
                 Gian hàng hoạt động
@@ -194,7 +194,7 @@ export default function PlatformDashboardPage() {
           </div>
 
           {/* Card 2: Pending Approvals */}
-          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-xs">
+          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-card">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-bold text-[#718279] uppercase tracking-wider">
                 Chờ duyệt mở tiệm
@@ -222,7 +222,7 @@ export default function PlatformDashboardPage() {
           </div>
 
           {/* Card 3: Total Branches */}
-          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-xs">
+          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-card">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-bold text-[#718279] uppercase tracking-wider">
                 Tổng chi nhánh & trạm
@@ -244,7 +244,7 @@ export default function PlatformDashboardPage() {
           </div>
 
           {/* Card 4: Server Health */}
-          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-xs">
+          <div className="p-5 rounded-[12px] bg-white border border-[#e5ece8] shadow-card">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-bold text-[#718279] uppercase tracking-wider">
                 Hạ tầng máy chủ
@@ -272,7 +272,7 @@ export default function PlatformDashboardPage() {
         </div>
 
         {/* Recent Stores Table */}
-        <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-xs overflow-hidden">
+        <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-card overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-[#f0f3f1] flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1c302b] m-0">

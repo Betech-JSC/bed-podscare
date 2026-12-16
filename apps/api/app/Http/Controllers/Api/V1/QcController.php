@@ -22,7 +22,19 @@ class QcController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = QcInspection::with(['repairOrder.customer', 'inspector:id,name', 'checklistResults']);
+        $includeFull = $request->input('include') === 'full';
+
+        $relations = $includeFull
+            ? ['repairOrder.customer', 'inspector:id,name', 'checklistResults']
+            : [
+                'repairOrder:id,order_code,status,customer_id,device_model_id,branch_id,serial_number',
+                'repairOrder.customer:id,name,phone',
+                'repairOrder.deviceModel:id,name,category',
+                'inspector:id,name',
+                'checklistResults:id,qc_inspection_id,criterion,is_passed',
+            ];
+
+        $query = QcInspection::with($relations);
 
         if ($user && ! in_array($user->role, ['admin', 'super_admin'], true) && $user->branch_id) {
             $query->whereHas('repairOrder', function ($q) use ($user) {
@@ -40,7 +52,28 @@ class QcController extends Controller
             $query->where('result', $result);
         }
 
-        $inspections = $query->latest('id')->paginate($request->input('per_page', 15));
+        if ($request->boolean('all') || $request->input('per_page') === 'all') {
+            $items = $query->latest('id')->limit(1000)->get();
+            $total = $items->count();
+
+            return $this->success([
+                'current_page'   => 1,
+                'data'           => $items,
+                'first_page_url' => $request->fullUrlWithQuery(['page' => 1]),
+                'from'           => $total > 0 ? 1 : null,
+                'last_page'      => 1,
+                'last_page_url'  => $request->fullUrlWithQuery(['page' => 1]),
+                'next_page_url'  => null,
+                'path'           => $request->url(),
+                'per_page'       => max($total, 1),
+                'prev_page_url'  => null,
+                'to'             => $total > 0 ? $total : null,
+                'total'          => $total,
+            ], 'Lấy danh sách biên bản QC thành công.');
+        }
+
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
+        $inspections = $query->latest('id')->paginate($perPage);
 
         return $this->success($inspections, 'Lấy danh sách biên bản QC thành công.');
     }

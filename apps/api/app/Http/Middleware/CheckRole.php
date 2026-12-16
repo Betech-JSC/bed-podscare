@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class CheckRole
@@ -16,7 +17,13 @@ class CheckRole
      */
     public function handle(Request $request, Closure $next, ...$roles): Response
     {
-        $user = $request->user();
+        $user = $request->user() ?: Auth::guard('sanctum')->user();
+
+        if ($user && ! $request->user()) {
+            Auth::shouldUse('sanctum');
+            Auth::guard('sanctum')->setUser($user);
+            $request->setUserResolver(fn () => $user);
+        }
 
         if (! $user) {
             return response()->json([

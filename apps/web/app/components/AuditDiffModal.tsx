@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, Button, Icon } from '@podscare/ui';
-import type { AuditLogItem } from '@podscare/api-client';
+import { auditService, type AuditLogItem } from '@podscare/api-client';
 
 export interface AuditDiffModalProps {
   isOpen: boolean;
@@ -33,10 +33,42 @@ const FIELD_LABEL_MAP: Record<string, string> = {
 export const AuditDiffModal: React.FC<AuditDiffModalProps> = ({
   isOpen,
   onClose,
-  log,
+  log: listLog,
 }) => {
-  if (!log) return null;
+  // Wave 1: list /audit-logs chỉ trả bản slim (has_diff, không có old/new_values/metadata).
+  // Khi mở modal mới lazy-fetch GET /audit-logs/{id} để lấy đầy đủ diff.
+  const [detailLog, setDetailLog] = useState<AuditLogItem | null>(null);
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
+  const listLogId = listLog?.id;
 
+  useEffect(() => {
+    setDetailLog(null);
+    if (!isOpen || !listLogId) return;
+    let cancelled = false;
+    setIsDetailLoading(true);
+    auditService
+      .getAuditLogById(listLogId)
+      .then((res: any) => {
+        if (cancelled) return;
+        const payload = res?.data ?? null;
+        if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+          setDetailLog(payload as AuditLogItem);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) console.warn('Could not fetch audit log detail:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setIsDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, listLogId]);
+
+  if (!listLog) return null;
+
+  const log: AuditLogItem = detailLog ? { ...listLog, ...detailLog } : listLog;
   const oldValues = log.old_values || {};
   const newValues = log.new_values || {};
 
@@ -125,12 +157,19 @@ export const AuditDiffModal: React.FC<AuditDiffModalProps> = ({
             </span>
           </div>
 
-          {allKeys.length === 0 ? (
+          {isDetailLoading && allKeys.length === 0 ? (
+            <div
+              data-testid="audit-diff-detail-loading"
+              className="p-4 bg-white border border-[#e5ece8] rounded-[8px] text-xs text-[#7a8a81] text-center"
+            >
+              Đang tải chi tiết thay đổi...
+            </div>
+          ) : allKeys.length === 0 ? (
             <div className="p-4 bg-white border border-[#e5ece8] rounded-[8px] text-xs text-[#7a8a81] text-center">
               Bản ghi này không có cấu trúc JSON diffs (chỉ lưu vết dạng chuỗi chi tiết).
             </div>
           ) : (
-            <div className="border border-[#e2ede7] rounded-[10px] overflow-hidden shadow-2xs">
+            <div className="border border-[#e2ede7] rounded-[10px] overflow-hidden shadow-sm">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#f4f7f5] border-b border-[#e2ede7] text-[#556960] font-bold uppercase tracking-wider h-9">

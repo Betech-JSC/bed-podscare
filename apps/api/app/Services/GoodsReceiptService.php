@@ -10,8 +10,10 @@ use App\Models\InventoryTransaction;
 use App\Models\Part;
 use App\Models\Supplier;
 use App\Models\SupplierDebtTransaction;
+use App\Services\DashboardCacheService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class GoodsReceiptService
@@ -26,7 +28,12 @@ class GoodsReceiptService
     public function getReceipts(int $tenantId, array $filters = []): LengthAwarePaginator
     {
         $query = GoodsReceipt::where('tenant_id', $tenantId)
-            ->with(['supplier', 'branch', 'createdByUser', 'items.part']);
+            ->with([
+                'supplier:id,code,name,phone',
+                'branch:id,code,name',
+                'createdByUser:id,name,role',
+            ])
+            ->withCount('items');
 
         if (! empty($filters['branch_id']) && $filters['branch_id'] !== 'all') {
             $query->where('branch_id', $filters['branch_id']);
@@ -73,7 +80,7 @@ class GoodsReceiptService
             );
         }
 
-        $perPage = max(1, min(500, (int) ($filters['per_page'] ?? 15)));
+        $perPage = max(1, min(100, (int) ($filters['per_page'] ?? 15)));
         $page = max(1, (int) ($filters['page'] ?? 1));
 
         return $query->paginate($perPage, ['*'], 'page', $page);
@@ -214,6 +221,7 @@ class GoodsReceiptService
             $now = now();
             $receiptItemRows = [];
             $inventoryTxRows = [];
+            $hasInvTxTenantColumn = Schema::hasColumn('inventory_transactions', 'tenant_id');
 
             foreach ($preparedItems as $idx => $prep) {
                 $receiptItemRows[] = [
@@ -262,7 +270,7 @@ class GoodsReceiptService
                 }
 
                 // Ghi nhận giao dịch kho inventory_transactions
-                $inventoryTxRows[] = [
+                $txRow = [
                     'transaction_code'   => $inventoryCodes[$idx],
                     'part_id'            => $part->id,
                     'branch_id'          => $branchId,
@@ -276,6 +284,10 @@ class GoodsReceiptService
                     'created_at'         => $now,
                     'updated_at'         => $now,
                 ];
+                if ($hasInvTxTenantColumn) {
+                    $txRow['tenant_id'] = $tenantId;
+                }
+                $inventoryTxRows[] = $txRow;
             }
 
             if (! empty($receiptItemRows)) {
@@ -284,6 +296,7 @@ class GoodsReceiptService
 
             if (! empty($inventoryTxRows)) {
                 InventoryTransaction::insert($inventoryTxRows);
+                DashboardCacheService::invalidate($tenantId, ['kpi']);
             }
 
             // 6. Ghi nhận công nợ NCC nếu còn thiếu tiền (debt_amount > 0)

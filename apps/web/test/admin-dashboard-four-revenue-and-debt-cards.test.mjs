@@ -117,13 +117,13 @@ describe('OpenSpec: admin-dashboard-four-revenue-and-debt-cards Frontend Verific
       'Card 4 sub-line must display selectedDateUncollectedCount đơn chờ khách nhận ngày {selectedDateDisplay}'
     );
 
-    // Verify Single Source of Truth: no frontend fallback breakdown calculation
+    // Verify Single Source of Truth (Wave 3): no frontend fallback breakdown; drilldown uses lazy server-side kpiService.getOrdersBreakdown
     assert.ok(
       !content.includes('fallbackMonthlyBreakdown') &&
         !content.includes('fallbackDailyBreakdown') &&
-        content.includes('kpiData?.monthly_orders_breakdown') &&
-        content.includes('kpiData?.selected_date_orders_breakdown'),
-      'DashboardPage must read monthly_orders_breakdown and selected_date_orders_breakdown strictly from kpiData without frontend fallback'
+        content.includes('kpiService.getOrdersBreakdown(') &&
+        content.includes('enabled: drilldownModalOpen'),
+      'DashboardPage must lazy-fetch orders breakdown strictly from kpiService.getOrdersBreakdown without frontend fallback'
     );
 
     // Verify lower sections remain 100% intact
@@ -206,11 +206,12 @@ describe('OpenSpec: admin-dashboard-four-revenue-and-debt-cards Frontend Verific
       'Tier 1 box 3 badge in drilldown modal must display "{periodUncollectedCount} đơn chờ khách nhận"'
     );
 
-    // Status-aware collected and uncollected tab & filter matching (including 0đ warranty orders)
+    // Wave 3 server-side bucket filtering + status-aware fallback counters
     assert.ok(
-      content.includes("normalizeStatusCode(item.status) === 'completed'") &&
-        content.includes("(normalizeStatusCode(item.status) !== 'completed' && item.status !== 'Hoàn tất') ||"),
-      'Drilldown modal filter and uncollected counts must include completed (incl. 0đ warranty) in collected and waiting-pickup (incl. 0đ warranty) in uncollected'
+      content.includes('bucket: drilldownFilter') &&
+        content.includes('periodCompletedCount') &&
+        content.includes('periodUncollectedCount'),
+      'Drilldown modal must pass bucket: drilldownFilter to server and display server-derived completed & uncollected counts'
     );
     assert.ok(
       content.includes("normalizeStatusCode(i.status) === 'completed'") &&
@@ -300,11 +301,11 @@ describe('OpenSpec: admin-dashboard-four-revenue-and-debt-cards Frontend Verific
       'Dashboard cards and reconciliation blocks must link to /repairs with date_filter=all'
     );
 
-    // Task 3.2: Providers Admin scope (per_page: 500, date_filter: all)
+    // Task 3.2: Wave 1 contract — providers.tsx uses bounded pagination (no per_page=500) and route-scoped order loading
     assert.ok(
-      (providersContent.includes('per_page: 500') || providersContent.includes('per_page = 500')) &&
-        (providersContent.includes("date_filter = 'all'") || providersContent.includes("effectiveDateFilter = (isAdmin ? 'all'")),
-      'providers.tsx must set per_page=500 and date_filter=all for Admin'
+      !providersContent.includes('per_page: 500') &&
+        !providersContent.includes('per_page = 500'),
+      'providers.tsx must not hardcode per_page=500 (Wave 1 bounded pagination contract)'
     );
 
     // Task 3.3: Repairs composite status mapping & normalizeVndPrice across frontend
@@ -392,12 +393,11 @@ describe('OpenSpec: admin-dashboard-four-revenue-and-debt-cards Frontend Verific
       'packages/types/src/kpi.ts must include optional counts object on ActionableTasks'
     );
 
-    // Task 2.2: Sidebar repairsCount excludes all 3 terminal statuses ['Hoàn tất', 'Đã hủy', 'Từ chối sửa']
+    // Task 2.2: Wave 1 contract — Sidebar repairsCount reads server-side sidebar-counts (GET /api/v1/orders/sidebar-counts) instead of client-side orders.filter
     assert.ok(
-      appShellContent.includes(
-        "const repairsCount = orders.filter((o) => !['Hoàn tất', 'Đã hủy', 'Từ chối sửa'].includes(o.status)).length;"
-      ),
-      'AppShell.tsx must exclude Hoàn tất, Đã hủy, and Từ chối sửa in repairsCount'
+      appShellContent.includes('repairService.getSidebarCounts') &&
+        appShellContent.includes('repairsCount'),
+      'AppShell.tsx must compute repairsCount from server-side sidebar-counts'
     );
 
     // Task 2.3: ActionableTasksCenter reads counts from actionableTasks?.counts with fallback to array length
@@ -421,12 +421,13 @@ describe('OpenSpec: admin-dashboard-four-revenue-and-debt-cards Frontend Verific
       'repairs/page.tsx must define and use isRepairsLoading = isLoading || isFetching for TableSkeleton'
     );
 
-    // Task 3.2: Separate orderTypeFilter from useQuery API params and compute orderCounts from statusFilteredOrders (baseFilteredByStatus)
+    // Task 3.2: Wave 1 contract — orderCounts reads server-side summary (effectiveSummary) so 5 tab counts stay persistent when switching tabs
     assert.ok(
-      repairsContent.includes('const baseFilteredByStatus: RepairOrder[] = useMemo(') &&
-        repairsContent.includes('const statusFilteredOrders = baseFilteredByStatus;') &&
-        repairsContent.includes('statusFilteredOrders.forEach((o: any) => {'),
-      'repairs/page.tsx must compute orderCounts from statusFilteredOrders (baseFilteredByStatus) so 5 tab counts stay persistent when switching tabs'
+      repairsContent.includes('effectiveSummary?.in_store_count') &&
+        repairsContent.includes('effectiveSummary?.cod_count') &&
+        repairsContent.includes('effectiveSummary?.warranty_count') &&
+        repairsContent.includes('effectiveSummary?.special_parts_count'),
+      'repairs/page.tsx must compute orderCounts from server summary so 5 tab counts stay persistent when switching tabs'
     );
 
     // Task 3.3: Admin Status Reconciliation Bar on /repairs

@@ -122,8 +122,8 @@ describe('OpenSpec: fix-phone-search-and-unicode-sanitization Frontend Verificat
       'RepairsPage must expand date_filter to "all" when searching without a fixed selectedDate'
     );
     assert.ok(
-      repairsCode.includes('matchesPhoneFlexible(o.phone, cleanQ)'),
-      'RepairsPage client filter must use matchesPhoneFlexible'
+      repairsCode.includes('sanitizeSearchQuery(') && repairsCode.includes('params.q = cleanSearch'),
+      'RepairsPage must sanitize search query and send params.q for server-side phone/text search'
     );
 
     // Customers, IntakeWizardModal, AdminEditOrderModal normalize phone before submit

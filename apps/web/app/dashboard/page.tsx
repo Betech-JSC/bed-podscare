@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   useToast,
   formatVND as sharedFormatVND,
+  resolveOrderStatus,
 } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
 import { IntakeWizardModal } from '../components/IntakeWizardModal';
@@ -14,13 +15,13 @@ import { AdminDashboardView } from './components/AdminDashboardView';
 import { CskhDashboardView } from './components/CskhDashboardView';
 import { TechDashboardView } from './components/TechDashboardView';
 import { RevenueDrilldownModal } from './components/RevenueDrilldownModal';
-import { downloadRevenueExcelReport } from './utils/revenueExcelExport';
+import { fetchAndDownloadRevenueExcelReport } from './utils/revenueExcelExport';
 import { usePodsCare } from '../providers';
 import { useShift } from '../providers/ShiftProvider';
+import { useDebounce } from '../hooks/useDebounce';
 import type { RepairOrder, RevenueOrderBreakdownItem } from '@podscare/types';
 import { kpiService, repairService } from '@podscare/api-client';
-import { useQuery } from '@tanstack/react-query';
-import { normalizeStatusCode } from '../repairs/fsm';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSilentPrint } from '../components/print';
 
 const formatDateInGmt7 = (date: Date): string =>
@@ -33,8 +34,9 @@ const formatDateInGmt7 = (date: Date): string =>
 
 export default function DashboardPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { role, currentUser, orders, updateOrder, branchId, branch, invalidateOrders } = usePodsCare();
+  const { role, currentUser, updateOrder, branchId, branch, invalidateOrders } = usePodsCare();
   const { refreshShift } = useShift();
 
   const [intakeModalOpen, setIntakeModalOpen] = useState(false);
@@ -99,6 +101,7 @@ export default function DashboardPage() {
   const [selectedTechOrder, setSelectedTechOrder] = useState<RepairOrder | null>(null);
   const [techModalOpen, setTechModalOpen] = useState(false);
   const [isTechSubmitting, setIsTechSubmitting] = useState(false);
+  const [isLoadingTechOrderDetail, setIsLoadingTechOrderDetail] = useState(false);
   const { printReceipt, isPrinting: isSilentPrinting } = useSilentPrint();
 
   // Checkout Handover Modal State
@@ -110,10 +113,27 @@ export default function DashboardPage() {
   const [drilldownPeriod, setDrilldownPeriod] = useState<'month' | 'day'>('month');
   const [drilldownFilter, setDrilldownFilter] = useState<'all' | 'collected' | 'uncollected'>('all');
   const [drilldownSearch, setDrilldownSearch] = useState('');
+  const debouncedDrilldownSearch = useDebounce(drilldownSearch, 300);
+  const [drilldownPage, setDrilldownPage] = useState<number>(1);
+  const [drilldownPerPage, setDrilldownPerPage] = useState<number | 'all'>(15);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [drilldownSortKey, setDrilldownSortKey] = useState<
     'customer' | 'order' | 'total' | 'collected' | 'uncollected'
   >('uncollected');
   const [drilldownSortDir, setDrilldownSortDir] = useState<'asc' | 'desc'>('desc');
+
+  React.useEffect(() => {
+    setDrilldownPage(1);
+  }, [
+    drilldownPeriod,
+    drilldownFilter,
+    debouncedDrilldownSearch,
+    drilldownSortKey,
+    drilldownSortDir,
+    fromDate,
+    toDate,
+    branchId,
+  ]);
 
   const handleOpenDrilldownModal = (
     targetPeriod: 'month' | 'day',
@@ -122,6 +142,7 @@ export default function DashboardPage() {
     setDrilldownPeriod(targetPeriod);
     setDrilldownFilter(targetFilter);
     setDrilldownSearch('');
+    setDrilldownPage(1);
     setDrilldownModalOpen(true);
   };
 
@@ -160,92 +181,269 @@ export default function DashboardPage() {
   const moneyFormatted = (n: number) => (n ? sharedFormatVND(n) : '—');
   const formatVND = (n?: number | string | null) => sharedFormatVND(n);
 
-  // Lọc orders theo chi nhánh hiện hành
-  const branchOrders = React.useMemo(() => {
-    if (!branchId || branchId === 'all') return orders;
-    return orders.filter(
-      (o) =>
-        String(o.branchId) === String(branchId) ||
-        o.branch === branch ||
-        o.branchName === branch
-    );
-  }, [orders, branchId, branch]);
-
-  // CSKH Ready-for-Return calculations
-  const cskhReadyOrders = React.useMemo(() => {
-    return branchOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      return (
-        code === 'ready_for_return' ||
-        code === 'waiting_pickup' ||
-        o.status === 'Sẵn sàng trả' ||
-        o.status === 'Chờ khách nhận'
-      );
-    });
-  }, [branchOrders]);
-
-  // CSKH Pending calculations
-  const cskhPendingOrders = branchOrders
-    .filter((o) => !['Hoàn tất', 'Đã hủy', 'Đã trả máy'].includes(o.status))
-    .sort((a, b) => {
-      const priority: Record<string, number> = {
-        'Sẵn sàng trả': 1,
-        'Chờ khách nhận': 1,
-        'Cần sửa lại': 2,
-        'Chờ QC': 3,
-        'Chờ kỹ thuật': 4,
-        'Đã nhận đơn': 5,
-        'Đang sửa': 6,
-      };
-      return (priority[a.status] || 9) - (priority[b.status] || 9);
-    });
-
-  // Tech Queue calculations
+  const isCskhRole = role === 'cskh';
+  const isTechRole = role === 'tech' || (role as string) === 'technician';
+  const isAdminRole = !isCskhRole && !isTechRole;
   const currentUserId = currentUser?.id ? Number(currentUser.id) : null;
 
-  const techActiveOrders = React.useMemo(() => {
-    return branchOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      const isMyOrder =
-        currentUser?.role === 'admin' ||
-        (currentUserId !== null && Number(o.technicianId || o.technician_id) === currentUserId);
-      return (
-        isMyOrder &&
-        ['assigned', 'in_repair', 'waiting_parts', 'rework_needed'].includes(code)
-      );
-    });
-  }, [branchOrders, currentUser?.role, currentUserId]);
+  const mapRawDashboardOrder = React.useCallback((o: any): RepairOrder => {
+    const mappedStatus = resolveOrderStatus(o.status);
+    const mappedChecks = Array.isArray(o.intake_checklists)
+      ? o.intake_checklists.map((c: any) => ({
+          label: c.item_name || c.item_label || c.label || c.item_key || '',
+          status:
+            c.status === 'pass' || c.status === 'passed' || c.status === 'good' || c.status === 'ok' || c.status === 'Hoạt động'
+              ? ('Hoạt động' as const)
+              : c.status === 'fail' || c.status === 'failed' || c.status === 'broken' || c.status === 'error' || c.status === 'Lỗi'
+              ? ('Lỗi' as const)
+              : ('Không kiểm tra' as const),
+        }))
+      : [];
+    const mappedPhotos = Array.isArray(o.intake_photos)
+      ? o.intake_photos.map((p: any) => ({
+          name: p.photo_type || p.name || 'Ảnh thiết bị',
+          url: p.photo_url || p.file_path || p.url,
+        }))
+      : [];
+    const paidSum = Array.isArray(o.payments)
+      ? o.payments
+          .filter((p: any) => p?.status === 'paid' || p?.status === 'completed')
+          .reduce((sum: number, p: any) => sum + (Number(p?.amount) || 0), 0)
+      : Number(o.paid_amount ?? o.paidAmount ?? 0) || 0;
 
-  const techAvailableOrders = React.useMemo(() => {
-    return branchOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      const isUnassigned = !o.technicianId && !o.technician_id;
-      return (
-        isUnassigned &&
-        (code === 'waiting_tech' || ['Đã duyệt', 'Chờ kỹ thuật', 'Tiếp nhận mới'].includes(o.status))
-      );
-    });
-  }, [branchOrders]);
+    return {
+      id: o.order_code || String(o.id),
+      order_type: o.order_type || o.orderType || 'in_store',
+      orderType: o.order_type || o.orderType || 'in_store',
+      name: o.customer?.name || 'Khách lẻ',
+      phone: o.customer?.phone || '',
+      deviceCategory: o.device_model?.category || 'AirPods',
+      device: o.device_model?.name || 'AirPods',
+      device_model_id: o.device_model_id || o.device_model?.id || null,
+      serial: o.serial_number || 'Chưa cập nhật',
+      issue: o.issue_description || 'Kiểm tra',
+      status: mappedStatus.label,
+      statusType: mappedStatus.type,
+      price: Number(o.total_price) || Number(o.estimated_price) || 0,
+      total_price: Number(o.total_price) || Number(o.estimated_price) || 0,
+      paid_amount: paidSum,
+      tech: o.technician?.name || 'Chưa phân công',
+      technicianId: o.technician_id ?? o.technician?.id ?? null,
+      technician_id: o.technician_id ?? o.technician?.id ?? null,
+      date: o.created_at
+        ? new Intl.DateTimeFormat('vi-VN').format(new Date(o.created_at))
+        : 'Hôm nay',
+      createdAt: o.created_at,
+      branch: o.branch?.name || branch || 'Chi nhánh FIXO',
+      branchId: o.branch_id || o.branch?.id || 1,
+      branchName: o.branch?.name || branch || 'Chi nhánh FIXO',
+      accessories: o.accessories,
+      appearance: o.appearance_notes,
+      testNote: o.test_note || o.testNote || '',
+      test_note: o.test_note || o.testNote || '',
+      repairNote: o.repair_note,
+      partsUsed: o.parts_used_summary,
+      parts_needed: o.parts_needed,
+      partsNeeded: o.parts_needed,
+      special_parts_needed: o.special_parts_needed,
+      specialPartsNeeded: o.special_parts_needed,
+      special_parts_status: o.special_parts_status,
+      specialPartsStatus: o.special_parts_status,
+      additional_services: Array.isArray(o.additional_services) ? o.additional_services : [],
+      additionalServices: Array.isArray(o.additional_services) ? o.additional_services : [],
+      warranty_terms_days: o.warranty_terms_days,
+      warranty_months: o.warranty_months,
+      checks: mappedChecks,
+      photos: mappedPhotos,
+    };
+  }, [branch]);
 
-  const techCompletedOrders = React.useMemo(() => {
-    return branchOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      const isMyOrder =
-        currentUser?.role === 'admin' ||
-        (currentUserId !== null && Number(o.technicianId || o.technician_id) === currentUserId);
-      return (
-        isMyOrder &&
-        ['ready_for_return', 'waiting_qc', 'waiting_pickup', 'completed'].includes(code)
-      );
-    });
-  }, [branchOrders, currentUser?.role, currentUserId]);
+  const branchQueryParam = branchId && branchId !== 'all' ? branchId : undefined;
 
-  const unfinishedTechOrders = React.useMemo(() => {
-    return branchOrders.filter((o) => {
-      const code = normalizeStatusCode(o.status);
-      return ['in_repair', 'waiting_parts', 'assigned', 'rework_needed'].includes(code);
-    });
-  }, [branchOrders]);
+  // Role-gated lightweight order queries (per_page=15, slim payload — không phụ thuộc usePodsCare().orders)
+  const { data: adminRecentData } = useQuery({
+    queryKey: ['dashboard-admin-recent', branchId],
+    queryFn: async () => {
+      const res = await repairService.getRepairs({
+        page: 1,
+        per_page: 15,
+        date_filter: 'all',
+        branch_id: branchQueryParam,
+      });
+      return res?.data || res;
+    },
+    enabled: isAdminRole,
+    staleTime: 30 * 1000,
+  });
+
+  const { data: adminUnfinishedData } = useQuery({
+    queryKey: ['dashboard-admin-unfinished', branchId],
+    queryFn: async () => {
+      const res = await repairService.getRepairs({
+        statuses: 'in_repair,waiting_parts,assigned,rework_needed',
+        page: 1,
+        per_page: 15,
+        date_filter: 'all',
+        branch_id: branchQueryParam,
+      });
+      return res?.data || res;
+    },
+    enabled: isAdminRole,
+    staleTime: 30 * 1000,
+  });
+
+  const { data: cskhReadyData } = useQuery({
+    queryKey: ['dashboard-cskh-ready', branchId],
+    queryFn: async () => {
+      const res = await repairService.getRepairs({
+        statuses: 'ready_for_return,waiting_pickup',
+        page: 1,
+        per_page: 15,
+        date_filter: 'all',
+        branch_id: branchQueryParam,
+      });
+      return res?.data || res;
+    },
+    enabled: isCskhRole,
+    staleTime: 30 * 1000,
+  });
+
+  const { data: cskhOpenData } = useQuery({
+    queryKey: ['dashboard-cskh-open', branchId],
+    queryFn: async () => {
+      const res = await repairService.getRepairs({
+        status: 'open',
+        page: 1,
+        per_page: 15,
+        date_filter: 'all',
+        branch_id: branchQueryParam,
+      });
+      return res?.data || res;
+    },
+    enabled: isCskhRole,
+    staleTime: 30 * 1000,
+  });
+
+  const { data: techActiveData } = useQuery({
+    queryKey: ['dashboard-tech-active', branchId, currentUserId],
+    queryFn: async () => {
+      const res = await repairService.getRepairs({
+        statuses: 'assigned,in_repair,waiting_parts,rework_needed',
+        technician_id: currentUserId || undefined,
+        page: 1,
+        per_page: 15,
+        date_filter: '7_days',
+        branch_id: branchQueryParam,
+      });
+      return res?.data || res;
+    },
+    enabled: isTechRole,
+    staleTime: 30 * 1000,
+  });
+
+  const { data: techAvailableData } = useQuery({
+    queryKey: ['dashboard-tech-available', branchId],
+    queryFn: async () => {
+      const res = await repairService.getRepairs({
+        statuses: 'waiting_tech,received,inspecting',
+        technician_id: 'unassigned',
+        page: 1,
+        per_page: 15,
+        date_filter: '7_days',
+        branch_id: branchQueryParam,
+      });
+      return res?.data || res;
+    },
+    enabled: isTechRole,
+    staleTime: 30 * 1000,
+  });
+
+  const { data: techCompletedData } = useQuery({
+    queryKey: ['dashboard-tech-completed', branchId, currentUserId],
+    queryFn: async () => {
+      const res = await repairService.getRepairs({
+        statuses: 'ready_for_return,waiting_qc,waiting_pickup,completed',
+        technician_id: currentUserId || undefined,
+        page: 1,
+        per_page: 15,
+        date_filter: 'today',
+        branch_id: branchQueryParam,
+      });
+      return res?.data || res;
+    },
+    enabled: isTechRole,
+    staleTime: 30 * 1000,
+  });
+
+  const invalidateDashboardQueries = React.useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['kpi-dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['kpi-orders-breakdown'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-admin-recent'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-admin-unfinished'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-cskh-ready'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-cskh-open'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-tech-active'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-tech-available'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard-tech-completed'] });
+  }, [queryClient]);
+
+  const branchOrders: RepairOrder[] = React.useMemo(() => {
+    const raw = adminRecentData?.data;
+    return Array.isArray(raw) ? raw.map(mapRawDashboardOrder) : [];
+  }, [adminRecentData, mapRawDashboardOrder]);
+
+  const unfinishedTechOrders: RepairOrder[] = React.useMemo(() => {
+    const raw = adminUnfinishedData?.data;
+    return Array.isArray(raw) ? raw.map(mapRawDashboardOrder) : [];
+  }, [adminUnfinishedData, mapRawDashboardOrder]);
+  const unfinishedTechOrdersTotal = Number(
+    adminUnfinishedData?.total ?? unfinishedTechOrders.length
+  );
+
+  // CSKH Ready-for-Return & Pending calculations (server-backed)
+  const cskhReadyOrders: RepairOrder[] = React.useMemo(() => {
+    const raw = cskhReadyData?.data;
+    return Array.isArray(raw) ? raw.map(mapRawDashboardOrder) : [];
+  }, [cskhReadyData, mapRawDashboardOrder]);
+  const cskhReadyTotal = Number(cskhReadyData?.total ?? cskhReadyOrders.length);
+
+  const cskhPendingOrders: RepairOrder[] = React.useMemo(() => {
+    const raw = cskhOpenData?.data;
+    const list = Array.isArray(raw) ? raw.map(mapRawDashboardOrder) : [];
+    const priority: Record<string, number> = {
+      'Sẵn sàng trả': 1,
+      'Chờ khách nhận': 1,
+      'Cần sửa lại': 2,
+      'Chờ QC': 3,
+      'Chờ kỹ thuật': 4,
+      'Đã nhận đơn': 5,
+      'Đang sửa': 6,
+    };
+    return [...list].sort((a, b) => (priority[a.status] || 9) - (priority[b.status] || 9));
+  }, [cskhOpenData, mapRawDashboardOrder]);
+  const cskhPendingTotal = Number(cskhOpenData?.total ?? cskhPendingOrders.length);
+  const cskhBranchOrdersTotal = Number(
+    cskhOpenData?.summary?.all_count ?? kpiData?.total_orders ?? cskhPendingTotal
+  );
+  const cskhHandedOverCount = Number(
+    cskhOpenData?.summary?.completed_count ?? kpiData?.completed_orders ?? 0
+  );
+
+  // Tech Queue calculations (server-backed)
+  const techActiveOrders: RepairOrder[] = React.useMemo(() => {
+    const raw = techActiveData?.data;
+    return Array.isArray(raw) ? raw.map(mapRawDashboardOrder) : [];
+  }, [techActiveData, mapRawDashboardOrder]);
+
+  const techAvailableOrders: RepairOrder[] = React.useMemo(() => {
+    const raw = techAvailableData?.data;
+    return Array.isArray(raw) ? raw.map(mapRawDashboardOrder) : [];
+  }, [techAvailableData, mapRawDashboardOrder]);
+
+  const techCompletedOrders: RepairOrder[] = React.useMemo(() => {
+    const raw = techCompletedData?.data;
+    return Array.isArray(raw) ? raw.map(mapRawDashboardOrder) : [];
+  }, [techCompletedData, mapRawDashboardOrder]);
 
   const formatWorkshopDuration = (createdAtStr?: string) => {
     if (!createdAtStr) return '—';
@@ -266,7 +464,16 @@ export default function DashboardPage() {
   };
 
   const handleOpenOrderDetail = async (orderCode: string, orderId?: number) => {
-    const found = branchOrders.find(
+    const localPool = [
+      ...branchOrders,
+      ...unfinishedTechOrders,
+      ...cskhReadyOrders,
+      ...cskhPendingOrders,
+      ...techActiveOrders,
+      ...techAvailableOrders,
+      ...techCompletedOrders,
+    ];
+    const found = localPool.find(
       (o) =>
         String(o.id) === String(orderCode) ||
         (orderId !== undefined && String(o.id) === String(orderId)) ||
@@ -294,38 +501,15 @@ export default function DashboardPage() {
 
       if ((!enriched.checks || enriched.checks.length === 0) && (!enriched.photos || enriched.photos.length === 0)) {
         try {
-          const detailRes = await repairService.getRepairById(found.id);
+          const detailRes = await repairService.getRepairById(orderId ?? found.id);
           const raw = detailRes?.data || detailRes;
           if (raw && (raw.order_code || raw.id)) {
-            const mappedChecks = Array.isArray(raw.intake_checklists)
-              ? raw.intake_checklists.map((c: any) => ({
-                  label: c.item_label || c.label || c.item_key,
-                  status:
-                    c.status === 'good' || c.status === 'ok' || c.status === 'Hoạt động'
-                      ? 'Hoạt động'
-                      : c.status === 'broken' || c.status === 'error' || c.status === 'Lỗi'
-                      ? 'Lỗi'
-                      : 'Chưa rõ',
-                }))
-              : enriched.checks || [];
-            const mappedPhotos = Array.isArray(raw.intake_photos)
-              ? raw.intake_photos.map((p: any) => ({
-                  name: p.photo_type || p.name || 'Ảnh thiết bị',
-                  url: p.photo_url || p.file_path || p.url,
-                }))
-              : enriched.photos || [];
+            const fullMapped = mapRawDashboardOrder(raw);
             setSelectedTechOrder((prev) =>
               prev && prev.id === enriched.id
                 ? {
                     ...prev,
-                    checks: mappedChecks,
-                    photos: mappedPhotos,
-                    accessories: raw.accessories ?? prev.accessories,
-                    appearance: raw.appearance_notes ?? prev.appearance,
-                    testNote: raw.test_note || raw.testNote || prev.testNote || '',
-                    parts_needed: raw.parts_needed ?? prev.parts_needed,
-                    special_parts_needed: raw.special_parts_needed ?? prev.special_parts_needed,
-                    special_parts_status: raw.special_parts_status ?? prev.special_parts_status,
+                    ...fullMapped,
                   }
                 : prev
             );
@@ -334,9 +518,23 @@ export default function DashboardPage() {
           // ignore fallback error
         }
       }
-    } else {
-      router.push(`/repairs?search=${encodeURIComponent(orderCode)}`);
+      return;
     }
+
+    // Lazy-fetch trực tiếp từ GET /api/v1/orders/{id} để mở modal ngay trên /dashboard
+    try {
+      const lookupId = orderId !== undefined ? orderId : orderCode;
+      const detailRes = await repairService.getRepairById(lookupId);
+      const raw = detailRes?.data || detailRes;
+      if (raw && (raw.order_code || raw.id)) {
+        setSelectedTechOrder(mapRawDashboardOrder(raw));
+        setTechModalOpen(true);
+        return;
+      }
+    } catch {
+      // fallback redirect below
+    }
+    router.push(`/repairs?search=${encodeURIComponent(orderCode)}`);
   };
 
   const handleOpenCheckout = (item: any) => {
@@ -368,6 +566,35 @@ export default function DashboardPage() {
     setCheckoutModalOpen(true);
   };
 
+  const handleOpenTechModal = React.useCallback(
+    async (order: RepairOrder) => {
+      if (isLoadingTechOrderDetail) return;
+      setIsLoadingTechOrderDetail(true);
+      try {
+        const res = await repairService.getRepairById(order.id);
+        const raw = res?.data || res;
+        if (raw && (raw.order_code || raw.id)) {
+          setSelectedTechOrder({
+            ...order,
+            ...mapRawDashboardOrder(raw),
+          });
+          setTechModalOpen(true);
+        } else {
+          toast(`Không thể tải đầy đủ chi tiết đơn ${order.id}. Vui lòng thử lại.`, 'error');
+        }
+      } catch (err: any) {
+        const errMsg =
+          err?.response?.data?.message ||
+          err?.message ||
+          `Không thể tải chi tiết đơn ${order.id}. Vui lòng thử lại.`;
+        toast(errMsg, 'error');
+      } finally {
+        setIsLoadingTechOrderDetail(false);
+      }
+    },
+    [isLoadingTechOrderDetail, mapRawDashboardOrder, toast]
+  );
+
   const handlePrintRoutingSlip = async (order: RepairOrder) => {
     toast(`Đang gửi lệnh in tem khay K80 cho đơn ${order.id}...`, 'info');
     await printReceipt(order, 'k80', true);
@@ -383,6 +610,7 @@ export default function DashboardPage() {
         technician_id: currentUser?.id,
       });
       if (invalidateOrders) await invalidateOrders();
+      invalidateDashboardQueries();
       toast(`Bạn đã nhận đơn ${order.id} vào bàn sửa chữa!`, 'success');
       setTechTab('my_orders');
     } catch (err: any) {
@@ -397,6 +625,7 @@ export default function DashboardPage() {
     try {
       await repairService.transition(order.id, { transition: 'waiting_parts', status: 'Chờ linh kiện' });
       if (invalidateOrders) await invalidateOrders();
+      invalidateDashboardQueries();
       toast(`Đã tạm dừng đơn ${order.id} chờ linh kiện`, 'info');
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || err?.message || 'Không thể tạm dừng chờ linh kiện.';
@@ -408,6 +637,7 @@ export default function DashboardPage() {
     try {
       await repairService.transition(order.id, { transition: 'in_repair', status: 'Đang sửa' });
       if (invalidateOrders) await invalidateOrders();
+      invalidateDashboardQueries();
       toast(`Đã tiếp tục sửa chữa đơn ${order.id}`, 'success');
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || err?.message || 'Không thể tiếp tục sửa chữa.';
@@ -419,8 +649,7 @@ export default function DashboardPage() {
   const activeOrdersCount =
     kpiData?.operational_summary?.active_orders ?? kpiData?.active_orders ?? 0;
   const todayOrdersCount = kpiData?.intake_today ?? 0;
-  const completedCount =
-    kpiData?.completed_orders ?? kpiData?.summary?.completed_orders ?? 0;
+  const completedCount = kpiData?.completed_orders ?? 0;
   const inspectingCount = kpiData?.workload_by_status?.inspecting ?? 0;
   const waitingApprovalCount = kpiData?.workload_by_status?.waiting_approval ?? 0;
   const repairingCount = kpiData?.workload_by_status?.in_repair ?? 0;
@@ -462,202 +691,207 @@ export default function DashboardPage() {
     return formatDateDisplayVi(effectiveFrom);
   }, [fromDate, toDate, selectedDate, todayStr, formatDateDisplayVi]);
 
-  const kpiSummary = kpiData?.summary || kpiData;
-
-  const monthlyOrdersBreakdown: RevenueOrderBreakdownItem[] = React.useMemo(() => {
-    const raw =
-      kpiData?.monthly_orders_breakdown ?? kpiSummary?.monthly_orders_breakdown;
-    return Array.isArray(raw) ? raw : [];
-  }, [kpiData, kpiSummary]);
-
-  const selectedDateOrdersBreakdown: RevenueOrderBreakdownItem[] = React.useMemo(() => {
-    const raw =
-      kpiData?.selected_date_orders_breakdown ?? kpiSummary?.selected_date_orders_breakdown;
-    return Array.isArray(raw) ? raw : [];
-  }, [kpiData, kpiSummary]);
-
+  // Wave 3 slim /kpi/dashboard: đọc trực tiếp top-level data.* (không phụ thuộc data.summary hay *_orders_breakdown)
   const monthlyTotalRevenue = Number(
-    kpiData?.monthly_total_revenue ??
-      kpiSummary?.monthly_total_revenue ??
-      kpiData?.monthly_revenue ??
-      kpiSummary?.monthly_revenue ??
-      0
+    kpiData?.monthly_total_revenue ?? kpiData?.monthly_revenue ?? 0
   );
-  const monthlyCollectedAmount = Number(
-    kpiData?.monthly_collected_amount ?? kpiSummary?.monthly_collected_amount ?? 0
-  );
-  const monthlyUncollectedAmount = Number(
-    kpiData?.monthly_uncollected_amount ?? kpiSummary?.monthly_uncollected_amount ?? 0
-  );
+  const monthlyCollectedAmount = Number(kpiData?.monthly_collected_amount ?? 0);
+  const monthlyUncollectedAmount = Number(kpiData?.monthly_uncollected_amount ?? 0);
   const monthlyOrdersCount = Number(
-    kpiData?.monthly_finished_orders_count ??
-      kpiSummary?.monthly_finished_orders_count ??
-      kpiData?.monthly_completed_orders ??
-      kpiSummary?.monthly_completed_orders ??
-      monthlyOrdersBreakdown.length
+    kpiData?.monthly_finished_orders_count ?? kpiData?.monthly_completed_orders ?? 0
   );
   const monthlyCompletedCount = Number(
-    kpiData?.monthly_completed_orders_count ??
-      kpiSummary?.monthly_completed_orders_count ??
-      kpiData?.monthly_completed_orders ??
-      kpiSummary?.monthly_completed_orders ??
-      0
+    kpiData?.monthly_completed_orders_count ?? kpiData?.monthly_completed_orders ?? 0
   );
-  const monthlyUncollectedCount = Number(
-    kpiData?.monthly_uncollected_orders_count ??
-      kpiSummary?.monthly_uncollected_orders_count ??
-      0
-  );
+  const monthlyUncollectedCount = Number(kpiData?.monthly_uncollected_orders_count ?? 0);
 
   const selectedDateTotalRevenue = Number(
-    kpiData?.selected_date_total_revenue ??
-      kpiSummary?.selected_date_total_revenue ??
-      kpiData?.selected_date_revenue ??
-      kpiSummary?.selected_date_revenue ??
-      0
+    kpiData?.selected_date_total_revenue ?? kpiData?.selected_date_revenue ?? 0
   );
-  const selectedDateCollectedAmount = Number(
-    kpiData?.selected_date_collected_amount ??
-      kpiSummary?.selected_date_collected_amount ??
-      0
-  );
-  const selectedDateUncollectedAmount = Number(
-    kpiData?.selected_date_uncollected_amount ??
-      kpiSummary?.selected_date_uncollected_amount ??
-      0
-  );
+  const selectedDateCollectedAmount = Number(kpiData?.selected_date_collected_amount ?? 0);
+  const selectedDateUncollectedAmount = Number(kpiData?.selected_date_uncollected_amount ?? 0);
   const selectedDateOrdersCount = Number(
-    kpiData?.selected_date_finished_orders_count ??
-      kpiSummary?.selected_date_finished_orders_count ??
-      kpiData?.selected_date_completed_orders ??
-      kpiSummary?.selected_date_completed_orders ??
-      selectedDateOrdersBreakdown.length
+    kpiData?.selected_date_finished_orders_count ?? kpiData?.selected_date_completed_orders ?? 0
   );
   const selectedDateCompletedCount = Number(
-    kpiData?.selected_date_completed_orders_count ??
-      kpiSummary?.selected_date_completed_orders_count ??
-      kpiData?.selected_date_completed_orders ??
-      kpiSummary?.selected_date_completed_orders ??
-      0
+    kpiData?.selected_date_completed_orders_count ?? kpiData?.selected_date_completed_orders ?? 0
   );
-  const selectedDateUncollectedCount = Number(
-    kpiData?.selected_date_uncollected_orders_count ??
-      kpiSummary?.selected_date_uncollected_orders_count ??
-      0
-  );
+  const selectedDateUncollectedCount = Number(kpiData?.selected_date_uncollected_orders_count ?? 0);
 
-  const activeDrilldownRawItems =
-    drilldownPeriod === 'month' ? monthlyOrdersBreakdown : selectedDateOrdersBreakdown;
-  const periodTotal =
-    drilldownPeriod === 'month' ? monthlyTotalRevenue : selectedDateTotalRevenue;
-  const periodCollected =
-    drilldownPeriod === 'month' ? monthlyCollectedAmount : selectedDateCollectedAmount;
-  const periodUncollected =
-    drilldownPeriod === 'month' ? monthlyUncollectedAmount : selectedDateUncollectedAmount;
-  const periodOrdersCount =
-    drilldownPeriod === 'month' ? monthlyOrdersCount : selectedDateOrdersCount;
-  const periodUncollectedCount =
-    drilldownPeriod === 'month' ? monthlyUncollectedCount : selectedDateUncollectedCount;
+  // Lazy-fetch phân trang server-side GET /api/v1/kpi/orders-breakdown?per_page=15 khi mở RevenueDrilldownModal
+  const {
+    data: breakdownPageData,
+    isLoading: isBreakdownLoading,
+    isFetching: isBreakdownFetching,
+  } = useQuery({
+    queryKey: [
+      'kpi-orders-breakdown',
+      branchId,
+      drilldownPeriod,
+      selectedDate,
+      fromDate,
+      toDate,
+      drilldownFilter,
+      debouncedDrilldownSearch,
+      drilldownSortKey,
+      drilldownSortDir,
+      drilldownPage,
+      drilldownPerPage,
+    ],
+    queryFn: async () => {
+      const res = await kpiService.getOrdersBreakdown({
+        period: drilldownPeriod,
+        date: selectedDate,
+        from_date: drilldownPeriod === 'month' ? monthStartStr : fromDate,
+        to_date: drilldownPeriod === 'month' ? todayStr : toDate,
+        branch_id: branchId && branchId !== 'all' ? branchId : undefined,
+        bucket: drilldownFilter,
+        q: debouncedDrilldownSearch.trim() || undefined,
+        sort_by: drilldownSortKey,
+        sort_dir: drilldownSortDir,
+        page: drilldownPerPage === 'all' ? 1 : drilldownPage,
+        per_page: drilldownPerPage,
+        all: drilldownPerPage === 'all' ? true : undefined,
+      });
+      return res?.data || res;
+    },
+    enabled: drilldownModalOpen,
+  });
 
-  const periodCashAmount = activeDrilldownRawItems.reduce(
-    (sum, item) => sum + Number(item.cash_amount ?? item.collected_amount ?? 0),
-    0
-  );
-  const periodTransferAmount = activeDrilldownRawItems.reduce(
-    (sum, item) => sum + Number(item.transfer_amount ?? 0),
-    0
-  );
+  const breakdownItems: RevenueOrderBreakdownItem[] = React.useMemo(() => {
+    const raw = breakdownPageData?.data;
+    return Array.isArray(raw) ? raw : [];
+  }, [breakdownPageData]);
 
-  const filteredAndSortedDrilldownItems = React.useMemo(() => {
-    const q = drilldownSearch.trim().toLowerCase();
-
-    const filtered = activeDrilldownRawItems.filter((item) => {
-      if (
-        drilldownFilter === 'collected' &&
-        !(
-          (normalizeStatusCode(item.status) === 'completed' || item.status === 'Hoàn tất') &&
-          Number(item.uncollected_amount || 0) <= 0
-        )
-      ) {
-        return false;
-      }
-      if (
-        drilldownFilter === 'uncollected' &&
-        !(
-          (normalizeStatusCode(item.status) !== 'completed' && item.status !== 'Hoàn tất') ||
-          Number(item.uncollected_amount || 0) > 0
-        )
-      ) {
-        return false;
-      }
-      if (q) {
-        const matchName = (item.customer_name || '').toLowerCase().includes(q);
-        const matchPhone = (item.customer_phone || '').toLowerCase().includes(q);
-        const matchCode = String(item.order_code || item.id || '').toLowerCase().includes(q);
-        const matchDevice = (item.device_name || '').toLowerCase().includes(q);
-        if (!matchName && !matchPhone && !matchCode && !matchDevice) {
-          return false;
-        }
-      }
-      return true;
-    });
-
-    return [...filtered].sort((a, b) => {
-      let cmp = 0;
-      if (drilldownSortKey === 'customer') {
-        cmp = (a.customer_name || '').localeCompare(b.customer_name || '', 'vi');
-      } else if (drilldownSortKey === 'order') {
-        cmp = String(a.order_code || a.id || '').localeCompare(
-          String(b.order_code || b.id || ''),
-          'vi'
+  const breakdownSummary = breakdownPageData?.summary;
+  const breakdownTotal = Number(breakdownPageData?.total ?? breakdownItems.length) || 0;
+  const breakdownLastPage =
+    drilldownPerPage === 'all'
+      ? 1
+      : Math.max(
+          1,
+          Number(
+            breakdownPageData?.last_page ??
+              Math.ceil(breakdownTotal / Math.max(1, Number(drilldownPerPage) || 15))
+          )
         );
-      } else if (drilldownSortKey === 'total') {
-        cmp = Number(a.total_price || 0) - Number(b.total_price || 0);
-      } else if (drilldownSortKey === 'collected') {
-        cmp = Number(a.collected_amount || 0) - Number(b.collected_amount || 0);
-      } else if (drilldownSortKey === 'uncollected') {
-        cmp = Number(a.uncollected_amount || 0) - Number(b.uncollected_amount || 0);
-      }
-      return drilldownSortDir === 'asc' ? cmp : -cmp;
-    });
-  }, [activeDrilldownRawItems, drilldownFilter, drilldownSearch, drilldownSortKey, drilldownSortDir]);
+  const breakdownCurrentPage =
+    drilldownPerPage === 'all'
+      ? 1
+      : Math.min(Math.max(1, Number(breakdownPageData?.current_page ?? drilldownPage)), breakdownLastPage);
+  const breakdownFrom =
+    breakdownTotal === 0
+      ? 0
+      : Number(
+          breakdownPageData?.from ??
+            (drilldownPerPage === 'all'
+              ? 1
+              : (breakdownCurrentPage - 1) * (Number(drilldownPerPage) || 15) + 1)
+        );
+  const breakdownTo =
+    breakdownTotal === 0
+      ? 0
+      : Number(
+          breakdownPageData?.to ??
+            (drilldownPerPage === 'all'
+              ? breakdownTotal
+              : Math.min(breakdownTotal, breakdownCurrentPage * (Number(drilldownPerPage) || 15)))
+        );
+
+  const periodTotal =
+    breakdownSummary?.total_revenue !== undefined
+      ? Number(breakdownSummary.total_revenue)
+      : drilldownPeriod === 'month'
+      ? monthlyTotalRevenue
+      : selectedDateTotalRevenue;
+  const periodCollected =
+    breakdownSummary?.collected_amount !== undefined
+      ? Number(breakdownSummary.collected_amount)
+      : drilldownPeriod === 'month'
+      ? monthlyCollectedAmount
+      : selectedDateCollectedAmount;
+  const periodUncollected =
+    breakdownSummary?.uncollected_amount !== undefined
+      ? Number(breakdownSummary.uncollected_amount)
+      : drilldownPeriod === 'month'
+      ? monthlyUncollectedAmount
+      : selectedDateUncollectedAmount;
+  const periodOrdersCount =
+    breakdownSummary?.orders_count !== undefined
+      ? Number(breakdownSummary.orders_count)
+      : drilldownPeriod === 'month'
+      ? monthlyOrdersCount
+      : selectedDateOrdersCount;
+  const periodCompletedCount =
+    breakdownSummary?.completed_orders_count !== undefined
+      ? Number(breakdownSummary.completed_orders_count)
+      : drilldownPeriod === 'month'
+      ? monthlyCompletedCount
+      : selectedDateCompletedCount;
+  const periodUncollectedCount =
+    breakdownSummary?.uncollected_orders_count !== undefined
+      ? Number(breakdownSummary.uncollected_orders_count)
+      : drilldownPeriod === 'month'
+      ? monthlyUncollectedCount
+      : selectedDateUncollectedCount;
+
+  const periodCashAmount = Number(breakdownSummary?.cash_amount ?? 0);
+  const periodTransferAmount = Number(breakdownSummary?.transfer_amount ?? 0);
 
   const handleExportRevenueExcel = React.useCallback(
-    (exportScope: 'day' | 'month' | 'modal' = 'day') => {
+    async (exportScope: 'day' | 'month' | 'modal' = 'day') => {
+      if (isExportingExcel) return;
       const isMonthScope =
         exportScope === 'month' || (exportScope === 'modal' && drilldownPeriod === 'month');
-      const itemsToExport =
-        exportScope === 'modal'
-          ? filteredAndSortedDrilldownItems
-          : isMonthScope
-          ? monthlyOrdersBreakdown
-          : selectedDateOrdersBreakdown;
       const periodLabel = isMonthScope ? selectedMonthLabel : selectedDateDisplay;
 
-      const exported = downloadRevenueExcelReport({
-        items: itemsToExport,
-        periodLabel,
-        fromDate: isMonthScope ? monthStartStr : fromDate,
-        toDate: isMonthScope ? todayStr : toDate,
-        branchName: branch || currentUser?.branch,
-      });
+      setIsExportingExcel(true);
+      try {
+        const exported = await fetchAndDownloadRevenueExcelReport({
+          periodLabel,
+          fromDate: isMonthScope ? monthStartStr : fromDate,
+          toDate: isMonthScope ? todayStr : toDate,
+          branchName: branch || currentUser?.branch,
+          queryParams: {
+            period: isMonthScope ? 'month' : 'day',
+            date: selectedDate,
+            from_date: isMonthScope ? monthStartStr : fromDate,
+            to_date: isMonthScope ? todayStr : toDate,
+            branch_id: branchId && branchId !== 'all' ? branchId : undefined,
+            bucket: exportScope === 'modal' ? drilldownFilter : 'all',
+            q: exportScope === 'modal' ? debouncedDrilldownSearch.trim() || undefined : undefined,
+            sort_by: exportScope === 'modal' ? drilldownSortKey : 'created_at',
+            sort_dir: exportScope === 'modal' ? drilldownSortDir : 'desc',
+          },
+        });
 
-      toast(
-        `Đã xuất file Excel (${exported.rowCount} đơn sửa chữa)`,
-        'success'
-      );
+        toast(
+          `Đã xuất file Excel (${exported.rowCount} đơn sửa chữa)`,
+          'success'
+        );
+      } catch (err: any) {
+        const errMsg =
+          err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu xuất Excel.';
+        toast(errMsg, 'error');
+      } finally {
+        setIsExportingExcel(false);
+      }
     },
     [
+      isExportingExcel,
       drilldownPeriod,
-      filteredAndSortedDrilldownItems,
-      monthlyOrdersBreakdown,
-      selectedDateOrdersBreakdown,
+      drilldownFilter,
+      debouncedDrilldownSearch,
+      drilldownSortKey,
+      drilldownSortDir,
       selectedMonthLabel,
       selectedDateDisplay,
+      selectedDate,
       monthStartStr,
       todayStr,
       fromDate,
       toDate,
+      branchId,
       branch,
       currentUser?.branch,
       toast,
@@ -672,11 +906,14 @@ export default function DashboardPage() {
         <CskhDashboardView
           currentUser={currentUser}
           todayOrdersCount={todayOrdersCount}
-          branchOrdersCount={branchOrders.length}
-          branchOrders={branchOrders}
+          branchOrdersCount={cskhBranchOrdersTotal}
+          branchOrders={cskhPendingOrders}
+          handedOverCount={cskhHandedOverCount}
           cskhReadyOrders={cskhReadyOrders}
+          cskhReadyTotal={cskhReadyTotal}
           repairingCount={repairingCount}
           cskhPendingOrders={cskhPendingOrders}
+          cskhPendingTotal={cskhPendingTotal}
           cskhPendingModalOpen={cskhPendingModalOpen}
           setCskhPendingModalOpen={setCskhPendingModalOpen}
           onOpenWarrantyIntake={() => {
@@ -705,15 +942,12 @@ export default function DashboardPage() {
           techAvailableOrders={techAvailableOrders}
           techCompletedOrders={techCompletedOrders}
           isSilentPrinting={isSilentPrinting}
-          isTechSubmitting={isTechSubmitting}
+          isTechSubmitting={isTechSubmitting || isLoadingTechOrderDetail}
           onNavigateToTech={() => router.push('/tech')}
           onPrintRoutingSlip={handlePrintRoutingSlip}
           onResumeRepair={handleResumeRepair}
           onPauseWaitingParts={handlePauseWaitingParts}
-          onOpenTechModal={(order) => {
-            setSelectedTechOrder(order);
-            setTechModalOpen(true);
-          }}
+          onOpenTechModal={handleOpenTechModal}
           onGrabTechOrder={handleGrabTechOrder}
         />
       ) : (
@@ -762,6 +996,7 @@ export default function DashboardPage() {
           reconciliation={reconciliation}
           branchOrders={branchOrders}
           unfinishedTechOrders={unfinishedTechOrders}
+          unfinishedTechOrdersTotal={unfinishedTechOrdersTotal}
           onExportReport={() => handleExportRevenueExcel('day')}
           onOpenWarrantyIntake={() => {
             setInitialIntakeType('warranty');
@@ -782,34 +1017,43 @@ export default function DashboardPage() {
       )}
 
       {/* Intake Wizard Modal */}
-      <IntakeWizardModal
-        isOpen={intakeModalOpen}
-        initialIntakeType={initialIntakeType}
-        defaultOrderType={initialIntakeType}
-        onClose={() => setIntakeModalOpen(false)}
-        onSuccess={() => setIntakeModalOpen(false)}
-      />
+      {intakeModalOpen && (
+        <IntakeWizardModal
+          isOpen={intakeModalOpen}
+          initialIntakeType={initialIntakeType}
+          defaultOrderType={initialIntakeType}
+          onClose={() => setIntakeModalOpen(false)}
+          onSuccess={() => {
+            setIntakeModalOpen(false);
+            invalidateDashboardQueries();
+          }}
+        />
+      )}
 
       {/* Technician Order Detail & Inspection Modal */}
-      <TechOrderDetailModal
-        isOpen={techModalOpen}
-        onClose={() => {
-          setTechModalOpen(false);
-          setSelectedTechOrder(null);
-        }}
-        order={selectedTechOrder}
-        currentUser={currentUser}
-        invalidateOrders={invalidateOrders}
-        updateOrder={updateOrder}
-        onCompleteSuccess={(updated) => {
-          if (updateOrder) updateOrder(updated);
-          setTechTab('completed');
-        }}
-        onGrabSuccess={(claimed) => {
-          if (updateOrder) updateOrder(claimed);
-          setTechTab('my_orders');
-        }}
-      />
+      {techModalOpen && (
+        <TechOrderDetailModal
+          isOpen={techModalOpen}
+          onClose={() => {
+            setTechModalOpen(false);
+            setSelectedTechOrder(null);
+          }}
+          order={selectedTechOrder}
+          currentUser={currentUser}
+          invalidateOrders={invalidateOrders}
+          updateOrder={updateOrder}
+          onCompleteSuccess={(updated) => {
+            if (updateOrder) updateOrder(updated);
+            invalidateDashboardQueries();
+            setTechTab('completed');
+          }}
+          onGrabSuccess={(claimed) => {
+            if (updateOrder) updateOrder(claimed);
+            invalidateDashboardQueries();
+            setTechTab('my_orders');
+          }}
+        />
+      )}
 
       {/* Checkout Handover Modal */}
       {checkoutOrder && (
@@ -823,6 +1067,7 @@ export default function DashboardPage() {
           onSuccess={(updatedOrder) => {
             if (updateOrder) updateOrder(updatedOrder);
             if (invalidateOrders) invalidateOrders();
+            invalidateDashboardQueries();
             refreshShift().catch(() => {});
             setCheckoutModalOpen(false);
             setCheckoutOrder(null);
@@ -832,41 +1077,57 @@ export default function DashboardPage() {
       )}
 
       {/* Customer Revenue & Debt Drill-Down Modal */}
-      <RevenueDrilldownModal
-        isOpen={drilldownModalOpen}
-        onClose={() => setDrilldownModalOpen(false)}
-        drilldownPeriod={drilldownPeriod}
-        setDrilldownPeriod={setDrilldownPeriod}
-        selectedMonthLabel={selectedMonthLabel}
-        selectedDateDisplay={selectedDateDisplay}
-        fromDate={fromDate}
-        toDate={toDate}
-        onDateRangeChange={handleDateRangeChange}
-        onExportExcel={() => handleExportRevenueExcel('modal')}
-        isKpiLoading={isKpiLoading}
-        periodTotal={periodTotal}
-        periodCollected={periodCollected}
-        periodUncollected={periodUncollected}
-        periodOrdersCount={periodOrdersCount}
-        periodUncollectedCount={periodUncollectedCount}
-        periodCashAmount={periodCashAmount}
-        periodTransferAmount={periodTransferAmount}
-        drilldownFilter={drilldownFilter}
-        setDrilldownFilter={setDrilldownFilter}
-        drilldownSearch={drilldownSearch}
-        setDrilldownSearch={setDrilldownSearch}
-        drilldownSortKey={drilldownSortKey}
-        drilldownSortDir={drilldownSortDir}
-        onDrilldownSort={handleDrilldownSort}
-        activeDrilldownRawItems={activeDrilldownRawItems}
-        filteredAndSortedDrilldownItems={filteredAndSortedDrilldownItems}
-        onOpenOrderDetail={handleOpenOrderDetail}
-        onOpenCheckout={handleOpenCheckout}
-        onNavigateToCustomer={(query) =>
-          router.push(`/customers?q=${encodeURIComponent(query)}`)
-        }
-        formatVND={formatVND}
-      />
+      {drilldownModalOpen && (
+        <RevenueDrilldownModal
+          isOpen={drilldownModalOpen}
+          onClose={() => setDrilldownModalOpen(false)}
+          drilldownPeriod={drilldownPeriod}
+          setDrilldownPeriod={setDrilldownPeriod}
+          selectedMonthLabel={selectedMonthLabel}
+          selectedDateDisplay={selectedDateDisplay}
+          fromDate={fromDate}
+          toDate={toDate}
+          onDateRangeChange={handleDateRangeChange}
+          onExportExcel={() => handleExportRevenueExcel('modal')}
+          isExportingExcel={isExportingExcel}
+          isKpiLoading={isKpiLoading}
+          isBreakdownLoading={isBreakdownLoading || isBreakdownFetching}
+          periodTotal={periodTotal}
+          periodCollected={periodCollected}
+          periodUncollected={periodUncollected}
+          periodOrdersCount={periodOrdersCount}
+          periodCompletedCount={periodCompletedCount}
+          periodUncollectedCount={periodUncollectedCount}
+          periodCashAmount={periodCashAmount}
+          periodTransferAmount={periodTransferAmount}
+          drilldownFilter={drilldownFilter}
+          setDrilldownFilter={setDrilldownFilter}
+          drilldownSearch={drilldownSearch}
+          setDrilldownSearch={setDrilldownSearch}
+          drilldownSortKey={drilldownSortKey}
+          drilldownSortDir={drilldownSortDir}
+          onDrilldownSort={handleDrilldownSort}
+          activeDrilldownRawItems={breakdownItems}
+          filteredAndSortedDrilldownItems={breakdownItems}
+          page={breakdownCurrentPage}
+          lastPage={breakdownLastPage}
+          total={breakdownTotal}
+          from={breakdownFrom}
+          to={breakdownTo}
+          perPage={drilldownPerPage}
+          onPageChange={setDrilldownPage}
+          onPerPageChange={(nextPerPage) => {
+            setDrilldownPerPage(nextPerPage);
+            setDrilldownPage(1);
+          }}
+          onOpenOrderDetail={handleOpenOrderDetail}
+          onOpenCheckout={handleOpenCheckout}
+          onNavigateToCustomer={(query) =>
+            router.push(`/customers?q=${encodeURIComponent(query)}`)
+          }
+          formatVND={formatVND}
+        />
+      )}
     </AppShell>
   );
 }

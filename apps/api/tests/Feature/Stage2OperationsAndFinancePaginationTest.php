@@ -289,7 +289,7 @@ class Stage2OperationsAndFinancePaginationTest extends TestCase
             ->assertJsonPath('data.summary', $expectedSummaryA1);
         $this->assertCount(15, $resP1->json('data.data'));
 
-        // 2. Phân trang page=2&per_page=15 trả về 10 đơn còn lại
+        // 2. Phân trang page=2&per_page=15 trả về 10 đơn còn lại (Wave 1: bỏ summary trên page>=2 trừ khi include_summary=1)
         $resP2 = $this->actingAs($this->cskhBranchA1, 'sanctum')
             ->getJson('/api/v1/orders?page=2&per_page=15&date_filter=all');
 
@@ -297,9 +297,14 @@ class Stage2OperationsAndFinancePaginationTest extends TestCase
             ->assertJsonPath('data.current_page', 2)
             ->assertJsonPath('data.total', 25)
             ->assertJsonPath('data.from', 16)
-            ->assertJsonPath('data.to', 25)
-            ->assertJsonPath('data.summary', $expectedSummaryA1);
+            ->assertJsonPath('data.to', 25);
+        $this->assertArrayNotHasKey('summary', $resP2->json('data'));
         $this->assertCount(10, $resP2->json('data.data'));
+
+        $resP2WithSummary = $this->actingAs($this->cskhBranchA1, 'sanctum')
+            ->getJson('/api/v1/orders?page=2&per_page=15&date_filter=all&include_summary=1');
+        $resP2WithSummary->assertStatus(200)
+            ->assertJsonPath('data.summary', $expectedSummaryA1);
 
         // 3. Chế độ per_page=all và all=true
         $resAll = $this->actingAs($this->cskhBranchA1, 'sanctum')
@@ -317,11 +322,11 @@ class Stage2OperationsAndFinancePaginationTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.total', 25);
 
-        // 4. Kẹp biên per_page (1..500)
+        // 4. Kẹp biên per_page (1..100 theo Wave 1)
         $this->actingAs($this->cskhBranchA1, 'sanctum')
             ->getJson('/api/v1/orders?per_page=9999&date_filter=all')
             ->assertStatus(200)
-            ->assertJsonPath('data.per_page', 500);
+            ->assertJsonPath('data.per_page', 100);
 
         $this->actingAs($this->cskhBranchA1, 'sanctum')
             ->getJson('/api/v1/orders?per_page=0&date_filter=all')

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Button,
   Modal,
@@ -15,10 +15,19 @@ import { AppShell } from '../components/AppShell';
 import { usePodsCare } from '../providers';
 import { deviceService } from '@podscare/api-client';
 import type { DeviceModelRecord } from '@podscare/types';
+import {
+  fetchDevicesDedup,
+  fetchCategoriesDedup,
+  invalidateDeviceCatalogDedup,
+} from './deviceCatalogDedup';
 
 export default function DevicesManagerPage() {
   const { toast } = useToast();
   const { fetchDeviceProfiles } = usePodsCare();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const fetchDeviceProfilesRef = useRef(fetchDeviceProfiles);
+  fetchDeviceProfilesRef.current = fetchDeviceProfiles;
 
   const [isLoading, setIsLoading] = useState(true);
   const [devices, setDevices] = useState<DeviceModelRecord[]>([]);
@@ -54,13 +63,16 @@ export default function DevicesManagerPage() {
   // Collapsible category accordion
   const [expandedCat, setExpandedCat] = useState<string>('AirPods');
 
-  // Fetch real data from backend
-  const loadData = useCallback(async () => {
+  // Fetch real data from backend (deduped with providers.tsx ensureDeviceCatalog on F5)
+  const loadData = useCallback(async (syncGlobalContext = false) => {
     try {
       setIsLoading(true);
+      if (syncGlobalContext) {
+        invalidateDeviceCatalogDedup();
+      }
       const [devicesRes, categoriesRes] = await Promise.all([
-        deviceService.getDevices(),
-        deviceService.getCategories(),
+        fetchDevicesDedup(() => deviceService.getDevices(), { force: syncGlobalContext }),
+        fetchCategoriesDedup(() => deviceService.getCategories(), { force: syncGlobalContext }),
       ]);
 
       const rawDevices = devicesRes?.data;
@@ -80,18 +92,23 @@ export default function DevicesManagerPage() {
         setExpandedCat((prev) => (!prev || !catList.includes(prev) ? catList[0] : prev));
       }
 
-      // Sync with global context for intake wizard
-      await fetchDeviceProfiles();
+      // Sync with global context for intake wizard only after mutations (avoid duplicate F5 fetch)
+      if (syncGlobalContext) {
+        await fetchDeviceProfilesRef.current();
+      }
     } catch (err: any) {
       console.error('Failed to load devices data:', err);
-      toast(err?.response?.data?.message || 'Không thể tải danh sách thiết bị từ máy chủ', 'error');
+      toastRef.current(
+        err?.response?.data?.message || 'Không thể tải danh sách thiết bị từ máy chủ',
+        'error'
+      );
     } finally {
       setIsLoading(false);
     }
-  }, [fetchDeviceProfiles, toast]);
+  }, []);
 
   useEffect(() => {
-    loadData();
+    loadData(false);
   }, [loadData]);
 
   const handleCreateCategory = async (e: React.FormEvent) => {
@@ -109,7 +126,7 @@ export default function DevicesManagerPage() {
       setNewCategoryName('');
       setCategoryModalOpen(false);
       setExpandedCat(catName);
-      await loadData();
+      await loadData(true);
     } catch (err: any) {
       toast(err?.response?.data?.message || 'Không thể tạo danh mục thiết bị', 'error');
     } finally {
@@ -181,7 +198,7 @@ export default function DevicesManagerPage() {
       }
 
       setProfileModalOpen(false);
-      await loadData();
+      await loadData(true);
     } catch (err: any) {
       toast(err?.response?.data?.message || 'Có lỗi xảy ra khi lưu thiết bị', 'error');
     } finally {
@@ -196,7 +213,7 @@ export default function DevicesManagerPage() {
       await deviceService.deleteDevice(deletingDevice.id);
       toast(`Đã xóa thành công dòng máy: ${deletingDevice.name}`, 'success');
       setDeletingDevice(null);
-      await loadData();
+      await loadData(true);
     } catch (err: any) {
       toast(err?.response?.data?.message || 'Không thể xóa dòng máy này', 'error');
     } finally {
@@ -271,7 +288,7 @@ export default function DevicesManagerPage() {
               return (
                 <div
                   key={cat}
-                  className="bg-white border border-[#e5ece8] rounded-[10px] overflow-hidden shadow-xs"
+                  className="bg-white border border-[#e5ece8] rounded-[10px] overflow-hidden shadow-card"
                 >
                   {/* Accordion Summary */}
                   <div

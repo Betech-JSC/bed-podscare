@@ -16,7 +16,7 @@ function SuppliersRedirectComponent() {
   return (
     <div className="min-h-screen bg-[#f4f7f5] flex items-center justify-center p-4">
       <div className="flex flex-col items-center gap-3">
-        <div className="w-8 h-8 rounded-full border-3 border-[#176b58]/20 border-t-[#176b58] animate-spin" />
+        <div className="w-8 h-8 rounded-full border-[3px] border-[#176b58]/20 border-t-[#176b58] animate-spin" />
         <span className="text-sm font-semibold text-[#516158]">
           Đang chuyển hướng sang phân hệ Nhà cung cấp & Sổ nợ...
         </span>

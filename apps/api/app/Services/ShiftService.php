@@ -82,18 +82,13 @@ class ShiftService
         }
 
         // 1. Tính tổng thanh toán VietQR / chuyển khoản trong ca
+        $transferMethods = ['vietqr', 'bank_transfer', 'transfer', 'banking', 'sepay', 'sepay_vietqr'];
         $vietqrTotal = (float) DB::table('payments')
             ->join('repair_orders', 'payments.repair_order_id', '=', 'repair_orders.id')
             ->where('repair_orders.tenant_id', $tenantId)
             ->where('repair_orders.branch_id', $branchId)
             ->where('payments.status', 'paid')
-            ->where(function ($q) {
-                $q->where('payments.payment_method', 'vietqr')
-                  ->orWhere('payments.payment_method', 'bank_transfer')
-                  ->orWhere('payments.payment_method', 'like', '%vietqr%')
-                  ->orWhere('payments.payment_method', 'transfer')
-                  ->orWhere('payments.payment_method', 'banking');
-            })
+            ->whereIn('payments.payment_method', $transferMethods)
             ->where(function ($q) use ($shift) {
                 $q->where('payments.paid_at', '>=', $shift->opened_at)
                   ->orWhere(function ($sq) use ($shift) {
@@ -146,6 +141,61 @@ class ShiftService
             return null;
         }
 
+        $branchIds = $openShifts->pluck('branch_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $transferMethods = ['vietqr', 'bank_transfer', 'transfer', 'banking', 'sepay', 'sepay_vietqr'];
+
+        // Gộp toàn bộ tổng VietQR theo từng chi nhánh trong 1 câu GROUP BY (thay N query trong foreach)
+        $vietqrByBranch = DB::table('payments')
+            ->join('repair_orders', 'payments.repair_order_id', '=', 'repair_orders.id')
+            ->where('repair_orders.tenant_id', $tenantId)
+            ->whereIn('repair_orders.branch_id', $branchIds)
+            ->where('payments.status', 'paid')
+            ->whereIn('payments.payment_method', $transferMethods)
+            ->where(function ($q) use ($openShifts) {
+                foreach ($openShifts as $shift) {
+                    $bId = (int) $shift->branch_id;
+                    $openedAt = $shift->opened_at;
+                    $q->orWhere(function ($branchQ) use ($bId, $openedAt) {
+                        $branchQ->where('repair_orders.branch_id', $bId)
+                            ->where(function ($timeQ) use ($openedAt) {
+                                $timeQ->where('payments.paid_at', '>=', $openedAt)
+                                    ->orWhere(function ($sq) use ($openedAt) {
+                                        $sq->whereNull('payments.paid_at')
+                                           ->where('payments.created_at', '>=', $openedAt);
+                                    });
+                            });
+                    });
+                }
+            })
+            ->selectRaw('repair_orders.branch_id, COALESCE(SUM(payments.amount), 0) as vietqr_total')
+            ->groupBy('repair_orders.branch_id')
+            ->pluck('vietqr_total', 'branch_id');
+
+        // Gộp toàn bộ số đơn hoàn tất theo từng chi nhánh trong 1 câu GROUP BY (thay N query trong foreach)
+        $completedByBranch = DB::table('repair_orders')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('branch_id', $branchIds)
+            ->where('status', 'completed')
+            ->where(function ($q) use ($openShifts) {
+                foreach ($openShifts as $shift) {
+                    $bId = (int) $shift->branch_id;
+                    $openedAt = $shift->opened_at;
+                    $q->orWhere(function ($branchQ) use ($bId, $openedAt) {
+                        $branchQ->where('branch_id', $bId)
+                            ->where(function ($timeQ) use ($openedAt) {
+                                $timeQ->where('handed_over_at', '>=', $openedAt)
+                                    ->orWhere(function ($sq) use ($openedAt) {
+                                        $sq->whereNull('handed_over_at')
+                                           ->where('updated_at', '>=', $openedAt);
+                                    });
+                            });
+                    });
+                }
+            })
+            ->selectRaw('branch_id, COUNT(*) as completed_count')
+            ->groupBy('branch_id')
+            ->pluck('completed_count', 'branch_id');
+
         $totalOpeningCash = 0.0;
         $totalSystemCashIn = 0.0;
         $totalSystemCashOut = 0.0;
@@ -161,39 +211,8 @@ class ShiftService
             $cashOut = (float) $shift->system_cash_out;
             $expected = round($opening + $cashIn - $cashOut, 2);
 
-            $vietqrTotal = (float) DB::table('payments')
-                ->join('repair_orders', 'payments.repair_order_id', '=', 'repair_orders.id')
-                ->where('repair_orders.tenant_id', $tenantId)
-                ->where('repair_orders.branch_id', $branchId)
-                ->where('payments.status', 'paid')
-                ->where(function ($q) {
-                    $q->where('payments.payment_method', 'vietqr')
-                      ->orWhere('payments.payment_method', 'bank_transfer')
-                      ->orWhere('payments.payment_method', 'like', '%vietqr%')
-                      ->orWhere('payments.payment_method', 'transfer')
-                      ->orWhere('payments.payment_method', 'banking');
-                })
-                ->where(function ($q) use ($shift) {
-                    $q->where('payments.paid_at', '>=', $shift->opened_at)
-                      ->orWhere(function ($sq) use ($shift) {
-                          $sq->whereNull('payments.paid_at')
-                             ->where('payments.created_at', '>=', $shift->opened_at);
-                      });
-                })
-                ->sum('payments.amount');
-
-            $ordersCompletedCount = (int) DB::table('repair_orders')
-                ->where('tenant_id', $tenantId)
-                ->where('branch_id', $branchId)
-                ->where('status', 'completed')
-                ->where(function ($q) use ($shift) {
-                    $q->where('handed_over_at', '>=', $shift->opened_at)
-                      ->orWhere(function ($sq) use ($shift) {
-                          $sq->whereNull('handed_over_at')
-                             ->where('updated_at', '>=', $shift->opened_at);
-                      });
-                })
-                ->count();
+            $vietqrTotal = (float) ($vietqrByBranch[$branchId] ?? 0.0);
+            $ordersCompletedCount = (int) ($completedByBranch[$branchId] ?? 0);
 
             $totalOpeningCash += $opening;
             $totalSystemCashIn += $cashIn;

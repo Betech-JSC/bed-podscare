@@ -129,7 +129,7 @@ class CashTransactionController extends Controller
             ], 'Lấy danh sách phiếu thu/chi sổ quỹ thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $transactions = $query->latest('id')->paginate($perPage);
 
         return $this->success($transactions, 'Lấy danh sách phiếu thu/chi sổ quỹ thành công.');

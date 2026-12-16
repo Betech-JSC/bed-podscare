@@ -6,8 +6,6 @@ import type { RepairOrder } from '@podscare/types';
 import {
   normalizeStatusCode,
   getQuickActionsForStatus,
-  canCompleteTechnicalRepair,
-  canReturnOrderWithInventoryRestock,
 } from '../fsm';
 
 export interface FsmActionBarProps {
@@ -15,26 +13,33 @@ export interface FsmActionBarProps {
   role?: string;
   isTransitioning: boolean;
   onUpdateStatus: (nextStatus: string, nextType: any, targetStatus?: string) => void;
-  onQuickTechComplete: (order: RepairOrder) => void;
+  onQuickTechComplete?: (order: RepairOrder) => void;
   onQuickCheckout: () => void;
   onOpenQc: (orderId: string) => void;
   onReturnOrder?: (order: RepairOrder) => void;
 }
 
+/**
+ * Pure workflow state transition bar inside the Order Detail Modal.
+ * Note: Primary completion (formerly repairs-quick-tech-complete-btn, now anchored at
+ * repairs-modal-tech-complete-btn), checkout (cskh-checkout-btn), and return/restock
+ * (return-order-restock-btn) live exclusively in the sticky modal footer to prevent
+ * duplicate controls while staying reachable after scrolling BOM/checklist.
+ */
 export const FsmActionBar: React.FC<FsmActionBarProps> = ({
   order,
   role,
   isTransitioning,
   onUpdateStatus,
-  onQuickTechComplete,
   onQuickCheckout,
   onOpenQc,
-  onReturnOrder,
 }) => {
   const currentStatusCode = normalizeStatusCode(order.status);
   const isWaitingQc = currentStatusCode === 'waiting_qc';
   const actions = getQuickActionsForStatus(currentStatusCode, role as any);
-  const canReturnOrder = canReturnOrderWithInventoryRestock(currentStatusCode);
+  const isCheckoutEligibleStatus = ['ready_for_return', 'waiting_pickup', 'in_repair', 'waiting_qc'].includes(
+    currentStatusCode
+  );
 
   const orderTotal = Number(order.total_price ?? order.price ?? 0) || 0;
   const orderDiscount = Number(order.discount_amount ?? 0) || 0;
@@ -45,6 +50,7 @@ export const FsmActionBar: React.FC<FsmActionBarProps> = ({
         .reduce((s: number, p: any) => s + (Number(p?.amount) || 0), 0)
     : Number(order.paid_amount ?? order.paidAmount ?? 0) || 0;
   const hasUnpaidBalance = effectiveTotal > 0 && paidSum < effectiveTotal;
+  const shouldRedirectCompletedToCheckout = isCheckoutEligibleStatus && hasUnpaidBalance;
 
   return (
     <div className="space-y-2.5 pt-1 pb-3 border-b border-[#e9eeeb]">
@@ -67,7 +73,7 @@ export const FsmActionBar: React.FC<FsmActionBarProps> = ({
               icon={act.icon}
               disabled={isTransitioning}
               onClick={() => {
-                if (act.targetStatus === 'completed' && hasUnpaidBalance) {
+                if ((act.targetStatus === 'completed' && hasUnpaidBalance) || (act.targetStatus === 'completed' && shouldRedirectCompletedToCheckout)) {
                   onQuickCheckout();
                   return;
                 }
@@ -77,55 +83,6 @@ export const FsmActionBar: React.FC<FsmActionBarProps> = ({
               {act.label}
             </Button>
           ))
-        )}
-
-        {/* Nút Hoàn thành sửa chữa nhanh cho Nhân sự / Kỹ Thuật / Admin */}
-        {canCompleteTechnicalRepair(currentStatusCode, role) && (
-          <Button
-            variant="primary"
-            size="sm"
-            icon="check_circle"
-            data-testid="repairs-quick-tech-complete-btn"
-            onClick={() => onQuickTechComplete(order)}
-            className="bg-[#176b51] hover:bg-[#10583f] text-white font-bold text-xs shadow-sm"
-          >
-            Hoàn thành sửa chữa
-          </Button>
-        )}
-
-        {/* Nút thanh toán & bàn giao nhanh */}
-        {['ready_for_return', 'waiting_pickup', 'in_repair', 'waiting_qc'].includes(currentStatusCode) && (
-          <Button
-            variant="primary"
-            size="sm"
-            icon="payments"
-            data-testid="cskh-checkout-btn-quick"
-            onClick={onQuickCheckout}
-            className="bg-[#176b51] hover:bg-[#10583f] text-white font-bold text-xs shadow-sm"
-          >
-            Thu tiền & Trả máy
-          </Button>
-        )}
-
-        {/* Nút Hoàn trả đơn hàng (Hoàn kho) cho mọi trạng thái từ waiting_tech / in_repair đến completed */}
-        {canReturnOrder && (
-          <Button
-            variant="danger"
-            size="sm"
-            icon="refresh"
-            disabled={isTransitioning}
-            data-testid="fsm-return-order-btn"
-            onClick={() => {
-              if (onReturnOrder) {
-                onReturnOrder(order);
-              } else {
-                onUpdateStatus('Đã hủy', 'gray', 'cancelled');
-              }
-            }}
-            className="text-xs font-bold"
-          >
-            Hoàn trả đơn hàng (Hoàn kho)
-          </Button>
         )}
 
         {/* Nút phụ điều hướng kiểm định QC khi đơn ở trạng thái Chờ QC */}
@@ -145,7 +102,7 @@ export const FsmActionBar: React.FC<FsmActionBarProps> = ({
       {/* Thông báo nghiệp vụ chuyên biệt cho trạng thái Chờ QC */}
       {isWaitingQc && (
         <div className="flex items-center gap-2 p-2.5 rounded-[8px] bg-[#e9f4ef] border border-[#cde4d8] text-xs text-[#176b51]">
-          <span className="w-2 h-2 rounded-full bg-[#176b51] animate-pulse flex-none" />
+          <span className="w-2 h-2 rounded-full bg-[#176b51] flex-none" />
           <span>
             <strong>Lưu ý QC:</strong> Đơn hàng đang chờ kiểm định chất lượng. Nhân sự có thể bấm <strong>&ldquo;Sẵn sàng trả&rdquo;</strong> để xác nhận đạt chuẩn nhanh hoặc mở phiếu kiểm định QC chi tiết để đánh giá từng tiêu chí.
           </span>

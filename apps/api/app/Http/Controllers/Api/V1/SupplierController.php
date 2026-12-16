@@ -81,6 +81,51 @@ class SupplierController extends Controller
     }
 
     /**
+     * Danh sách gọn nhà cung cấp phục vụ dropdown/select.
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! in_array($user->role, ['admin', 'super_admin', 'manager'], true)) {
+            return $this->forbidden('Bạn không có quyền truy cập danh sách nhà cung cấp.');
+        }
+
+        $query = Supplier::query()
+            ->select(['id', 'code', 'name', 'phone', 'debt_balance', 'is_active']);
+
+        if ($user->role === 'super_admin') {
+            if ($request->filled('tenant_id')) {
+                $query->where('tenant_id', (int) $request->input('tenant_id'));
+            }
+        } else {
+            $query->where('tenant_id', $user->tenant_id);
+        }
+
+        if ($request->has('is_active') && $request->input('is_active') !== '' && $request->input('is_active') !== 'all') {
+            $query->where('is_active', filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN));
+        } elseif (! $request->has('is_active')) {
+            $query->where('is_active', true);
+        }
+
+        $rawSearch = $request->input('q') ?? $request->input('search');
+        if ($rawSearch !== null && trim((string) $rawSearch) !== '') {
+            $search = \App\Support\PhoneHelper::sanitizeText($rawSearch);
+            if ($search !== '') {
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                      ->orWhere('code', 'like', "%{$search}%");
+                    \App\Support\PhoneHelper::applyPhoneColumnSearch($q, 'phone', $search, 'or');
+                });
+            }
+        }
+
+        $limit = max(1, min(200, (int) $request->input('limit', 50)));
+        $items = $query->orderBy('name', 'asc')->limit($limit)->get();
+
+        return $this->success($items, 'Lấy danh sách tùy chọn nhà cung cấp thành công.');
+    }
+
+    /**
      * Tạo mới nhà cung cấp.
      */
     public function store(Request $request): JsonResponse

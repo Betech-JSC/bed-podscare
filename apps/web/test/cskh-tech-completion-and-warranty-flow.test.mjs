@@ -61,11 +61,11 @@ describe('OpenSpec: enable-cskh-tech-completion-and-warranty-flow (Frontend Veri
       'TechOrderDetailModal must include waiting_tech in TECH_COMPLETABLE_STATUSES'
     );
 
-    // 2. Fetches active technicians via userService.getUsers
+    // 2. Fetches active technicians via userService.getOptions (Wave 1 lightweight options endpoint)
     assert.ok(
       content.includes('userService') &&
-        content.includes(".getUsers({ role: 'technician', is_active: true, per_page: 50 })"),
-      'TechOrderDetailModal must fetch active technicians via userService.getUsers'
+        content.includes(".getOptions({ role: 'technician', is_active: true"),
+      'TechOrderDetailModal must fetch active technicians via userService.getOptions'
     );
 
     // 3. Renders technician selector for CSKH/Admin and validates rawTechId

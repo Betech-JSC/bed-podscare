@@ -55,7 +55,7 @@ export const QuotaProgressBars: React.FC<QuotaProgressBarsProps> = ({
     }
 
     return (
-      <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs flex flex-col justify-between hover:border-[#ccd9d1] transition-all">
+      <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 sm:p-5 shadow-card flex flex-col justify-between hover:border-[#ccd9d1] transition-all">
         {/* Metric Header */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex items-center gap-2.5">

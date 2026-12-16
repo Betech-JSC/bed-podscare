@@ -31,6 +31,19 @@ class RepairService extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            \App\Support\CatalogCache::bump('services');
+            \App\Support\CatalogCache::bump('devices');
+        });
+
+        static::deleted(function () {
+            \App\Support\CatalogCache::bump('services');
+            \App\Support\CatalogCache::bump('devices');
+        });
+    }
+
     public function deviceModel(): BelongsTo
     {
         return $this->belongsTo(DeviceModel::class);

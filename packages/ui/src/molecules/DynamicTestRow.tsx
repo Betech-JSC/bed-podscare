@@ -32,7 +32,7 @@ export const DynamicTestRow: React.FC<DynamicTestRowProps> = ({
       status: 'Hoạt động',
       keyHint: '1',
       text: 'Hoạt động',
-      activeBtnClass: 'bg-[#eaf5ef] border-[#28805e] text-[#28805e] shadow-xs',
+      activeBtnClass: 'bg-[#eaf5ef] border-[#28805e] text-[#28805e] shadow-card',
       inactiveBtnClass:
         'bg-white border-[#e9eeeb] text-[#81908a] hover:bg-[#f6f8f6] hover:border-[#ccd7d0] hover:text-[#17231f]',
       activeIconClass: 'bg-[#28805e] text-white border-[#28805e]',
@@ -43,7 +43,7 @@ export const DynamicTestRow: React.FC<DynamicTestRowProps> = ({
       status: 'Lỗi',
       keyHint: '2',
       text: 'Lỗi',
-      activeBtnClass: 'bg-[#fbefed] border-[#bc5b52] text-[#bc5b52] shadow-xs',
+      activeBtnClass: 'bg-[#fbefed] border-[#bc5b52] text-[#bc5b52] shadow-card',
       inactiveBtnClass:
         'bg-white border-[#e9eeeb] text-[#81908a] hover:bg-[#fcf5f4] hover:border-[#dfc3bf] hover:text-[#17231f]',
       activeIconClass: 'bg-[#bc5b52] text-white border-[#bc5b52]',
@@ -54,7 +54,7 @@ export const DynamicTestRow: React.FC<DynamicTestRowProps> = ({
       status: 'Không kiểm tra',
       keyHint: '3',
       text: 'Không test',
-      activeBtnClass: 'bg-[#f0f3f1] border-[#cbd3ce] text-[#77847e] shadow-xs',
+      activeBtnClass: 'bg-[#f0f3f1] border-[#cbd3ce] text-[#77847e] shadow-card',
       inactiveBtnClass:
         'bg-white border-[#e9eeeb] text-[#81908a] hover:bg-[#f7f9f8] hover:border-[#cbd3ce] hover:text-[#17231f]',
       activeIconClass: 'bg-[#77847e] text-white border-[#77847e]',

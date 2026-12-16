@@ -55,21 +55,31 @@ describe('OpenSpec: unified-inventory-procurement-ui Verification', () => {
       'Separate "Nhà cung cấp & Nhập kho" nav item must be removed from AppSidebar'
     );
 
-    // suppliers must be removed from rolePermissions
+    // admin and inventory roles must grant access to unified 'inventory' (and legacy '/suppliers' redirect permission)
     const adminPermissionsMatch = sidebarCode.match(/admin:\s*\[([\s\S]*?)\]/);
     assert.ok(adminPermissionsMatch, 'admin permissions array found');
     assert.strictEqual(
+      adminPermissionsMatch[1].includes("'inventory'"),
+      true,
+      "'inventory' must be enabled in admin rolePermissions"
+    );
+    assert.strictEqual(
       adminPermissionsMatch[1].includes("'suppliers'"),
-      false,
-      "'suppliers' must be removed from admin rolePermissions"
+      true,
+      "'suppliers' route permission must remain enabled in admin rolePermissions for legacy /suppliers redirect"
     );
 
     const inventoryPermissionsMatch = sidebarCode.match(/inventory:\s*\[([\s\S]*?)\]/);
     assert.ok(inventoryPermissionsMatch, 'inventory permissions array found');
     assert.strictEqual(
+      inventoryPermissionsMatch[1].includes("'inventory'"),
+      true,
+      "'inventory' must be enabled in inventory rolePermissions"
+    );
+    assert.strictEqual(
       inventoryPermissionsMatch[1].includes("'suppliers'"),
-      false,
-      "'suppliers' must be removed from inventory rolePermissions"
+      true,
+      "'suppliers' route permission must remain enabled in inventory rolePermissions for legacy /suppliers redirect"
     );
 
     // Active state matching handles query params

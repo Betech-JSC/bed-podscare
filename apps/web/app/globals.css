@@ -1,38 +1,72 @@
-@font-face {
-  font-family: 'DM Sans';
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('/fonts/DMSans-Variable.woff2') format('woff2-variations'),
-       url('/fonts/DMSans-Variable.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Manrope';
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url('/fonts/Manrope-Variable.woff2') format('woff2-variations'),
-       url('/fonts/Manrope-Variable.woff2') format('woff2');
-}
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --font-dm-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-manrope: 'Manrope', 'DM Sans', sans-serif;
   --ink: #17231f;
-  --muted: #81908a;
+  --muted: #5c6b65;
   --line: #e9eeeb;
   --green: #176b51;
   --green2: #e9f4ef;
   --bg: #f6f8f6;
   --white: #ffffff;
-  --amber: #b77a21;
-  --red: #bc5b52;
-  --blue: #4778a4;
+  --amber: #8c5a12;
+  --red: #9e3e36;
+  --blue: #2d5c86;
+}
+
+@keyframes fixo-enter {
+  from {
+    opacity: var(--fixo-enter-opacity, 1);
+    transform: translate3d(
+      var(--fixo-enter-translate-x, 0),
+      var(--fixo-enter-translate-y, 0),
+      0
+    ) scale3d(
+      var(--fixo-enter-scale, 1),
+      var(--fixo-enter-scale, 1),
+      var(--fixo-enter-scale, 1)
+    );
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@layer utilities {
+  .animate-in {
+    animation-name: fixo-enter;
+    animation-duration: 180ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+
+  .fade-in {
+    --fixo-enter-opacity: 0;
+  }
+
+  .zoom-in-95 {
+    --fixo-enter-scale: 0.95;
+  }
+
+  .slide-in-from-top-2 {
+    --fixo-enter-translate-y: -0.5rem;
+  }
+
+  .slide-in-from-bottom-2 {
+    --fixo-enter-translate-y: 0.5rem;
+  }
+
+  .slide-in-from-bottom-full {
+    --fixo-enter-translate-y: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in {
+    animation-duration: 0.01ms !important;
+  }
 }
 
 body, button, input, select, textarea {

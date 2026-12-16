@@ -107,7 +107,7 @@ export const PricingSection: React.FC = () => {
               className={`rounded-2xl p-7 sm:p-8 flex flex-col justify-between transition-all relative ${
                 tier.isPopular
                   ? 'bg-white border-2 border-[#176b58] shadow-[0_20px_50px_rgba(23,107,88,0.12)] lg:-translate-y-2'
-                  : 'bg-white border border-[#e6ebe8] shadow-xs hover:border-[#ccd5d1] hover:shadow-md'
+                  : 'bg-white border border-[#e6ebe8] shadow-card hover:border-[#ccd5d1] hover:shadow-md'
               }`}
             >
               {/* Popular Badge */}

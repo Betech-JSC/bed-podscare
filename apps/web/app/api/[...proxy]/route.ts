@@ -13,6 +13,60 @@ const HOP_BY_HOP_HEADERS = new Set([
   'content-length',
 ]);
 
+// Header phản hồi KHÔNG được chuyển tiếp nguyên trạng về client:
+// - hop-by-hop headers (RFC 7230 §6.1)
+// - content-encoding / content-length: Node fetch (undici) đã tự giải nén body,
+//   nên giữ lại sẽ gây lệch nén / lệch độ dài (ERR_CONTENT_DECODING_FAILED).
+// - set-cookie: được xử lý riêng qua getSetCookie() để giữ đủ nhiều cookie.
+const RESPONSE_STRIP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'content-encoding',
+  'content-length',
+  'set-cookie',
+]);
+
+// Status bắt buộc không có body (new Response(body, { status: 204 }) sẽ throw).
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
+
+function buildResponseHeaders(upstream: Headers): Headers {
+  const out = new Headers();
+  upstream.forEach((val, key) => {
+    if (!RESPONSE_STRIP_HEADERS.has(key.toLowerCase())) {
+      out.set(key, val);
+    }
+  });
+
+  const getSetCookie = (upstream as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  const setCookies =
+    typeof getSetCookie === 'function'
+      ? getSetCookie.call(upstream)
+      : upstream.get('set-cookie')
+        ? [upstream.get('set-cookie') as string]
+        : [];
+  for (const cookie of setCookies) {
+    out.append('set-cookie', cookie);
+  }
+  return out;
+}
+
+// Body dạng văn bản thuần (HTML lỗi từ Nginx/PHP, text/plain) hoặc không khai báo
+// Content-Type: giữ hành vi cũ — đọc buffer rồi chuẩn hoá về JSON để api-client
+// luôn gọi được response.json(). Mọi loại khác (JSON, binary, file đính kèm, SSE)
+// được stream pass-through nguyên trạng, không parse/serialize lại.
+function shouldNormalizeTextBody(contentType: string, contentDisposition: string): boolean {
+  if (/attachment/i.test(contentDisposition)) return false;
+  const ct = contentType.toLowerCase();
+  if (!ct) return true;
+  return ct.startsWith('text/html') || ct.startsWith('text/plain');
+}
+
 async function handleProxy(req: NextRequest, { params }: { params: { proxy: string[] } }) {
   const backendBase = (
     process.env.BACKEND_INTERNAL_URL ||
@@ -49,9 +103,12 @@ async function handleProxy(req: NextRequest, { params }: { params: { proxy: stri
   }
 
   if (authHeader) {
+    // Xoá biến thể chữ thường đã copy từ req.headers để tránh undici gộp thành
+    // "Bearer x, Bearer x" khi gửi lên backend.
+    for (const key of Object.keys(forwardHeaders)) {
+      if (key.toLowerCase() === 'authorization') delete forwardHeaders[key];
+    }
     forwardHeaders['Authorization'] = authHeader;
-  } else if (cleanPath.startsWith('api/v1/threads/')) {
-    forwardHeaders['X-Threads-Web-Proxy'] = '1';
   }
 
   let body: Buffer | undefined = undefined;
@@ -92,20 +149,40 @@ async function handleProxy(req: NextRequest, { params }: { params: { proxy: stri
     clearTimeout(timeoutId);
 
     const resContentType = res.headers.get('content-type') || '';
-    const resText = await res.text();
+    const resContentDisposition = res.headers.get('content-disposition') || '';
+    const responseHeaders = buildResponseHeaders(res.headers);
+    const declaredLength = res.headers.get('content-length');
 
-    if (res.status === 204 || resText.length === 0) {
-      return new NextResponse(null, { status: res.status });
+    // 1) Status / method không được phép có body, hoặc upstream khai báo body rỗng.
+    if (
+      NULL_BODY_STATUSES.has(res.status) ||
+      req.method === 'HEAD' ||
+      !res.body ||
+      declaredLength === '0'
+    ) {
+      if (res.body) {
+        res.body.cancel().catch(() => {});
+      }
+      return new NextResponse(null, {
+        status: res.status,
+        statusText: res.statusText,
+        headers: responseHeaders,
+      });
     }
 
-    let data: unknown;
-    if (resContentType.includes('application/json')) {
-      try {
-        data = JSON.parse(resText);
-      } catch {
-        data = { raw: resText };
+    // 2) Văn bản thuần / không có Content-Type: giữ nguyên logic chuẩn hoá JSON cũ.
+    if (shouldNormalizeTextBody(resContentType, resContentDisposition)) {
+      const resText = await res.text();
+
+      if (resText.length === 0) {
+        return new NextResponse(null, {
+          status: res.status,
+          statusText: res.statusText,
+          headers: responseHeaders,
+        });
       }
-    } else {
+
+      let data: unknown;
       try {
         data = JSON.parse(resText);
       } catch {
@@ -115,11 +192,22 @@ async function handleProxy(req: NextRequest, { params }: { params: { proxy: stri
           raw: resText,
         };
       }
+
+      // Body đã được chuẩn hoá sang JSON nên Content-Type/ETag gốc không còn đúng.
+      responseHeaders.delete('content-type');
+      responseHeaders.delete('etag');
+      return NextResponse.json(data, {
+        status: res.status,
+        statusText: res.statusText,
+        headers: responseHeaders,
+      });
     }
 
-    return NextResponse.json(data, {
+    // 3) JSON / binary / file tải về / stream: pass-through raw body, không buffer.
+    return new NextResponse(res.body, {
       status: res.status,
       statusText: res.statusText,
+      headers: responseHeaders,
     });
   } catch (err: any) {
     clearTimeout(timeoutId);
@@ -135,21 +223,22 @@ async function handleProxy(req: NextRequest, { params }: { params: { proxy: stri
         }
       : undefined;
 
-    console.error(`[PodsCare Proxy Error] ${req.method} ${url}:`, {
+    console.error(`[FIXO Proxy Error] ${req.method} ${url}:`, {
       message: err.message,
       code: errorCode,
       cause: causeInfo,
     });
 
+    const isProduction = process.env.NODE_ENV === 'production';
+
     return NextResponse.json(
       {
         success: false,
-        message: `PodsCare Proxy Error (${req.method} ${url}): ${err.message}`,
+        message: 'Không thể kết nối đến máy chủ FIXO. Vui lòng thử lại sau ít phút.',
         error: err.message,
         error_code: errorCode,
         error_detail: errorDetail,
-        target_url: url,
-        cause: causeInfo,
+        ...(!isProduction ? { target_url: url, cause: causeInfo } : {}),
       },
       { status: 502 }
     );

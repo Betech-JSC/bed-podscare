@@ -7,9 +7,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 
 class TenantScope implements Scope
 {
+    public const MASTER_TENANT_CACHE_KEY = 'tenant_scope:master_tenant_id';
+
     /**
      * Bộ nhớ đệm tĩnh trong vòng đời request cho ID của gian hàng mặc định (fixo-master).
      */
@@ -29,21 +32,57 @@ class TenantScope implements Scope
             return self::$cachedMasterTenantId;
         }
 
+        if (! app()->environment('testing')) {
+            try {
+                $cachedId = Cache::get(self::MASTER_TENANT_CACHE_KEY);
+                if (is_int($cachedId) && $cachedId > 0) {
+                    self::$cachedMasterTenantId = $cachedId;
+
+                    return self::$cachedMasterTenantId;
+                }
+            } catch (\Throwable) {
+                // Fall back to DB
+            }
+        }
+
         $id = Tenant::where('code', 'fixo-master')->value('id');
         if ($id !== null) {
             self::$cachedMasterTenantId = (int) $id;
+
+            if (! app()->environment('testing')) {
+                try {
+                    Cache::put(self::MASTER_TENANT_CACHE_KEY, self::$cachedMasterTenantId, 3600);
+                } catch (\Throwable) {
+                    // Ignore cache store errors
+                }
+            }
         }
 
         return self::$cachedMasterTenantId;
     }
 
     /**
-     * Xóa bộ nhớ đệm tĩnh của master tenant (phục vụ kiểm thử hoặc khi dữ liệu Tenant thay đổi).
+     * Xóa duy nhất bộ nhớ đệm tĩnh trong vòng đời request (giữ nguyên cross-request Cache).
+     */
+    public static function clearMemoryCache(): void
+    {
+        self::$cachedMasterTenantId = null;
+        self::$isResolvingUser = false;
+    }
+
+    /**
+     * Xóa bộ nhớ đệm của master tenant (cả tĩnh lẫn cross-request Cache).
      */
     public static function clearCache(): void
     {
         self::$cachedMasterTenantId = null;
         self::$isResolvingUser = false;
+
+        try {
+            Cache::forget(self::MASTER_TENANT_CACHE_KEY);
+        } catch (\Throwable) {
+            // Bỏ qua nếu cache store chưa sẵn sàng
+        }
     }
 
     /**

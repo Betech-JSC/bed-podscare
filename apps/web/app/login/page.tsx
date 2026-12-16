@@ -130,16 +130,30 @@ function LoginFormContent() {
         return;
       }
 
-      const serverMsg =
-        json?.message ||
-        json?.error ||
-        (res.status === 401
-          ? 'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.'
-          : 'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.');
+      const rawServerMsg = json?.message || json?.error || '';
+      const isConnectivityError =
+        res.status >= 502 ||
+        /proxy error|fetch failed|econnrefused|127\.0\.0\.1|localhost|failed to fetch|networkerror/i.test(
+          String(rawServerMsg)
+        );
+      const serverMsg = isConnectivityError
+        ? 'Không thể kết nối đến máy chủ FIXO. Vui lòng thử lại sau ít phút hoặc liên hệ quản trị viên.'
+        : rawServerMsg ||
+          (res.status === 401
+            ? 'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.'
+            : 'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.');
       setErrorMessage(serverMsg);
     } catch (err: any) {
+      const rawErrMsg = String(err?.message || '');
+      const isRawNetworkError =
+        !rawErrMsg ||
+        /fetch failed|failed to fetch|networkerror|econnrefused|proxy error|127\.0\.0\.1/i.test(
+          rawErrMsg
+        );
       setErrorMessage(
-        err?.message || 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.'
+        isRawNetworkError
+          ? 'Không thể kết nối đến máy chủ FIXO. Vui lòng kiểm tra kết nối mạng và thử lại.'
+          : rawErrMsg
       );
     } finally {
       setLoading(false);
@@ -382,7 +396,7 @@ export default function LoginPage() {
       fallback={
         <div className="min-h-screen bg-[#f4f7f5] flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
-            <div className="w-9 h-9 rounded-full border-3 border-[#176b58]/20 border-t-[#176b58] animate-spin" />
+            <div className="w-9 h-9 rounded-full border-[3px] border-[#176b58]/20 border-t-[#176b58] animate-spin" />
             <span className="text-xs font-semibold text-[#516158]">Đang tải cổng đăng nhập...</span>
           </div>
         </div>

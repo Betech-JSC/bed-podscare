@@ -256,27 +256,24 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
         {isWarrantyOrder && (
           <div
             data-testid="checkout-warranty-free-banner"
-            className="p-3.5 bg-[#f0f7f4] border border-[#b8d9cb] rounded-[10px] text-xs text-[#176b58] space-y-1"
+            className="px-3 py-2 bg-[#f0f7f4] border border-[#b8d9cb] rounded-[8px] text-xs text-[#176b58] flex items-center gap-2"
           >
-            <div className="font-bold uppercase tracking-wider flex items-center gap-1.5">
-              <Icon name="shield" size={14} />
-              <span>Bàn giao đơn bảo hành miễn phí (0 ₫)</span>
-            </div>
-            <p className="m-0 text-[#2d3d35] leading-relaxed">
-              Đây là <strong>Đơn Bảo Hành</strong> (mặc định thực thu <strong>0 ₫</strong>, trừ khi phát sinh phụ phí nâng cấp ngoài phạm vi bảo hành). Khi xác nhận trả máy, hệ thống sẽ đóng đơn hoàn tất (<code>completed</code>) và <strong>giữ nguyên hạn bảo hành gốc</strong>, không cộng dồn thêm hạn bảo hành mới.
-            </p>
+            <Icon name="shield" size={14} className="flex-none" />
+            <span data-testid="checkout-warranty-preserve-notice" className="leading-snug text-[#2d3d35]">
+              <strong className="text-[#176b58]">Đơn bảo hành (0 ₫):</strong> Tự động hoàn tất khi trả máy và <strong>giữ nguyên hạn bảo hành gốc</strong>.
+            </span>
           </div>
         )}
 
         {/* Khối Chi phí sửa chữa / Dịch vụ thực tế (Cho phép CSKH chỉnh sửa trực tiếp) */}
-        <div className="space-y-2.5 p-3.5 bg-white rounded-[10px] border-2 border-[#176b58]/40 shadow-xs">
-          <div className="flex items-center justify-between">
+        <div className="space-y-2.5 p-3.5 bg-white rounded-[10px] border-2 border-[#176b58]/40 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <label className="block text-xs font-bold text-[#1c302b] uppercase tracking-wide">
               Chi phí sửa chữa / Dịch vụ thực tế <span className="text-red-500">*</span>
             </label>
             {initialRawPrice <= 1 ? (
               <span className="text-[11px] font-semibold text-[#b45309] bg-[#fef3c7] px-2 py-0.5 rounded border border-[#fde68a]">
-                Đơn chưa báo giá lúc tiếp nhận
+                Đơn chưa báo giá lúc tiếp nhận · Nhập giá thực thu hoặc để 0 ₫
               </span>
             ) : (
               <span className="text-[11px] font-medium text-[#556960]">
@@ -284,13 +281,6 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
               </span>
             )}
           </div>
-
-          {initialRawPrice <= 1 && (
-            <div className="p-2 bg-[#fffbeb] border border-[#fef08a] rounded-[6px] text-xs text-[#92400e] flex items-center gap-1.5">
-              <Icon name="alert" size={14} className="text-[#92400e]" />
-              <span>Đơn chưa báo giá lúc tiếp nhận — Vui lòng nhập số tiền thực thu đã báo khách (hoặc để 0 ₫).</span>
-            </div>
-          )}
 
           <div className="space-y-2">
             <CurrencyInput
@@ -335,15 +325,6 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
             </span>
           </div>
 
-          {isWarrantyOrder && (
-            <div
-              data-testid="checkout-warranty-preserve-notice"
-              className="p-2 bg-[#eaf4ef] border border-[#c2ded3] rounded-[6px] text-[11px] text-[#176b58] font-medium"
-            >
-              Đơn bảo hành giữ nguyên hạn bảo hành gốc từ đơn sửa chữa ban đầu — hệ thống không cộng dồn thêm hạn bảo hành mới chồng lên đơn bảo hành.
-            </div>
-          )}
-
           <div className="grid grid-cols-4 gap-2">
             {WARRANTY_OPTIONS.map((opt) => (
               <button
@@ -352,7 +333,7 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
                 onClick={() => setWarrantyMonths(opt.months)}
                 className={`py-2 px-2.5 rounded-[8px] border-2 text-xs font-bold transition-all text-center cursor-pointer ${
                   warrantyMonths === opt.months
-                    ? 'border-[#176b58] bg-[#f0f8f4] text-[#176b58] shadow-xs'
+                    ? 'border-[#176b58] bg-[#f0f8f4] text-[#176b58] shadow-card'
                     : 'border-[#e0e8e4] bg-white text-[#2d3d35] hover:bg-[#fbfcfb]'
                 }`}
               >
@@ -390,7 +371,7 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
               onClick={() => handleClearDiscount()}
               className={`py-1.5 px-2 rounded-[6px] transition-all text-center cursor-pointer ${
                 discountType === 'none'
-                  ? 'bg-white font-bold text-[#176b58] shadow-xs'
+                  ? 'bg-white font-bold text-[#176b58] shadow-card'
                   : 'text-[#62756d] hover:text-[#1c302b]'
               }`}
             >
@@ -404,7 +385,7 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
               }}
               className={`py-1.5 px-2 rounded-[6px] transition-all text-center cursor-pointer ${
                 discountType === 'percent'
-                  ? 'bg-white font-bold text-[#176b58] shadow-xs'
+                  ? 'bg-white font-bold text-[#176b58] shadow-card'
                   : 'text-[#62756d] hover:text-[#1c302b]'
               }`}
             >
@@ -418,7 +399,7 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
               }}
               className={`py-1.5 px-2 rounded-[6px] transition-all text-center cursor-pointer ${
                 discountType === 'fixed'
-                  ? 'bg-white font-bold text-[#176b58] shadow-xs'
+                  ? 'bg-white font-bold text-[#176b58] shadow-card'
                   : 'text-[#62756d] hover:text-[#1c302b]'
               }`}
             >
@@ -566,7 +547,7 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
               onClick={() => setPaymentMethod('cash')}
               className={`p-3.5 rounded-[10px] border-2 cursor-pointer transition-all flex items-start gap-3 ${
                 paymentMethod === 'cash'
-                  ? 'border-[#176b58] bg-[#f0f8f4] shadow-xs'
+                  ? 'border-[#176b58] bg-[#f0f8f4] shadow-card'
                   : 'border-[#e0e8e4] bg-white hover:bg-[#fbfcfb]'
               }`}
             >
@@ -593,7 +574,7 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
               onClick={() => setPaymentMethod('bank_transfer')}
               className={`p-3.5 rounded-[10px] border-2 cursor-pointer transition-all flex items-start gap-3 ${
                 paymentMethod === 'bank_transfer'
-                  ? 'border-[#176b58] bg-[#f0f8f4] shadow-xs'
+                  ? 'border-[#176b58] bg-[#f0f8f4] shadow-card'
                   : 'border-[#e0e8e4] bg-white hover:bg-[#fbfcfb]'
               }`}
             >
@@ -624,7 +605,7 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
               data-testid="checkout-vietqr-box"
               className="p-4 rounded-[10px] border-2 border-[#176b58]/30 bg-[#f4faf7] flex flex-col sm:flex-row items-center gap-4"
             >
-              <div className="bg-white p-2 rounded-[8px] border border-[#cde4d8] shadow-2xs flex-none">
+              <div className="bg-white p-2 rounded-[8px] border border-[#cde4d8] shadow-sm flex-none">
                 <img
                   src={`https://img.vietqr.io/image/MB-0987654321-compact2.png?amount=${finalAmount}&addInfo=${encodeURIComponent(`PODSCARE ${order.id}`)}`}
                   alt={`VietQR ${order.id}`}
@@ -679,18 +660,20 @@ export const CheckoutHandoverModal: React.FC<CheckoutHandoverModalProps> = ({
           />
         </div>
 
-        {/* Hộp thông tin nghiệp vụ tự động */}
-        <div className="p-3 bg-[#f8faf9] rounded-[8px] border border-[#dce6e0] text-xs text-[#4e6057] space-y-1">
-          <div className="flex items-center gap-1.5 font-semibold text-[#176b58]">
-            <Icon name="check" size={14} />
-            <span>Quy trình tự động sau khi xác nhận:</span>
-          </div>
-          <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[#63756d] m-0">
-            <li>Lập phiếu thu trạng thái <b>Đã thanh toán (paid)</b> số tiền thực thu: <b>{moneyFormatted(finalAmount)}</b>.</li>
-            <li>Chuyển trạng thái đơn sang <b>Hoàn tất (completed)</b> và ghi nhận thời gian bàn giao.</li>
-            <li>Tự động kích hoạt <b>Sổ bảo hành điện tử</b> ({warrantyMonths} tháng / {WARRANTY_MONTH_DAYS_MAP[warrantyMonths]} ngày) đến <b>{computedExpiryDateStr}</b>.</li>
-          </ul>
-        </div>
+        {/* Dòng tóm tắt ngắn gọn quy trình tự động */}
+        <p className="text-[11px] text-[#63756d] flex items-center gap-1.5 px-1 m-0 leading-snug">
+          <Icon name="check" size={13} className="text-[#176b58] flex-none" />
+          <span>
+            Xác nhận sẽ tự động lập phiếu thu <strong className="text-[#1c302b]">{moneyFormatted(finalAmount)}</strong>, hoàn tất bàn giao
+            {isWarrantyOrder ? (
+              ' và giữ nguyên hạn bảo hành gốc.'
+            ) : (
+              <>
+                {' '}và kích hoạt bảo hành điện tử <strong>{warrantyMonths} tháng</strong> (đến {computedExpiryDateStr}).
+              </>
+            )}
+          </span>
+        </p>
       </div>
     </Modal>
   );

@@ -10,7 +10,6 @@ import {
   Icon,
   sanitizeInputLive,
   sanitizeSearchQuery,
-  matchesPhoneFlexible,
   resolveOrderStatus,
   formatVND,
 } from '@podscare/ui';
@@ -22,9 +21,10 @@ import { AdminEditOrderModal } from '../components/AdminEditOrderModal';
 import { ConfirmDeleteOrderModal } from '../components/ConfirmDeleteOrderModal';
 import { RefundModal } from '../components/RefundModal';
 import { usePodsCare } from '../providers';
+import { useDebounce } from '../hooks/useDebounce';
 import type { RepairOrder, AdditionalServiceItem, OrderDateFilter } from '@podscare/types';
 import { repairService, serviceService } from '@podscare/api-client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   normalizeStatusCode,
   canCompleteTechnicalRepair,
@@ -34,7 +34,6 @@ import { useSilentPrint, PrintButtonDropdown } from '../components/print';
 import { RepairQueuePane } from './components/RepairQueuePane';
 import { RepairCanvasPane } from './components/RepairCanvasPane';
 import {
-  groupOrdersForDisplay,
   validateOrdersForBatchGrouping,
 } from './utils/orderBatchGrouping';
 import {
@@ -46,6 +45,7 @@ import {
 function RepairsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const { orders, updateOrder, branch, branchId, setBranch, branches, role, currentUser, tenantBranding, invalidateOrders } =
     usePodsCare();
@@ -116,6 +116,7 @@ function RepairsPageContent() {
   const [selectedDate, setSelectedDate] = useState<string>(initialDate);
   const [dateType, setDateType] = useState<'created_at' | 'completed_at'>(initialDateType);
   const [search, setSearch] = useState(initialSearchParam);
+  const debouncedSearch = useDebounce(search, 300);
   const [statusFilter, setStatusFilter] = useState(
     backendToStatusLabelMap[resolvedInitialStatus] || resolvedInitialStatus
   );
@@ -196,6 +197,32 @@ function RepairsPageContent() {
     }
   }, [initialBranchParam, branches, setBranch, searchParams]);
 
+  const statusLabelToBackendParam = React.useCallback((label: string): { status?: string; statuses?: string } => {
+    if (!label) return {};
+    const map: Record<string, { status?: string; statuses?: string }> = {
+      'Đơn đang mở': { status: 'open' },
+      'Đang sửa trong xưởng': { status: 'in_workshop' },
+      'Trễ thời hạn (>24h)': { status: 'overdue' },
+      'Tiếp nhận mới': { statuses: 'received,inspecting' },
+      'Đang kiểm tra': { statuses: 'received,inspecting' },
+      'Chờ kỹ thuật': { status: 'waiting_tech' },
+      'Đã nhận đơn': { status: 'assigned' },
+      'Chờ khách duyệt': { status: 'waiting_approval' },
+      'Đang sửa': { status: 'in_repair' },
+      'Chờ linh kiện': { status: 'waiting_parts' },
+      'Chờ QC': { status: 'waiting_qc' },
+      'Sẵn sàng trả': { status: 'waiting_pickup' },
+      'Chờ khách nhận': { status: 'waiting_pickup' },
+      'Hoàn tất': { status: 'completed' },
+      'Từ chối sửa': { status: 'rejected' },
+      'Đã hủy': { status: 'cancelled' },
+      'Hoàn tiền': { status: 'refunded' },
+    };
+    return map[label] || { status: label };
+  }, []);
+
+  const [cachedSummary, setCachedSummary] = useState<Record<string, any> | null>(null);
+
   const {
     data: apiOrdersData,
     isLoading,
@@ -203,13 +230,27 @@ function RepairsPageContent() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['repairs', branchId, search, dateFilter, selectedDate, dateType],
+    queryKey: [
+      'repairs',
+      branchId,
+      debouncedSearch,
+      dateFilter,
+      selectedDate,
+      dateType,
+      statusFilter,
+      orderTypeFilter,
+      page,
+      perPage,
+    ],
     queryFn: async () => {
       const params: Record<string, any> = {
-        per_page: 'all',
-        all: true,
+        page: perPage === 'all' ? 1 : page,
+        per_page: perPage,
       };
-      const cleanSearch = sanitizeSearchQuery(search);
+      if (perPage === 'all') {
+        params.all = true;
+      }
+      const cleanSearch = sanitizeSearchQuery(debouncedSearch);
       if (selectedDate) {
         params.date = selectedDate;
       } else if (cleanSearch) {
@@ -225,10 +266,25 @@ function RepairsPageContent() {
       if (cleanSearch) {
         params.q = cleanSearch;
       }
+      const statusParams = statusLabelToBackendParam(statusFilter);
+      if (statusParams.statuses) {
+        params.statuses = statusParams.statuses;
+      } else if (statusParams.status) {
+        params.status = statusParams.status;
+      }
+      if (orderTypeFilter && orderTypeFilter !== 'all') {
+        params.order_type = orderTypeFilter;
+      }
       const res = await repairService.getRepairs(params);
       return res?.data || res;
     },
   });
+
+  React.useEffect(() => {
+    if (apiOrdersData?.summary) {
+      setCachedSummary(apiOrdersData.summary);
+    }
+  }, [apiOrdersData?.summary]);
 
   const isRepairsLoading = isLoading || isFetching;
 
@@ -392,31 +448,14 @@ function RepairsPageContent() {
     return list.map((o: any) => mapRawOrder(o, true));
   }, [apiOrdersData, mapRawOrder]);
 
-  const statusReconciliationCounts = useMemo(() => {
-    const allCount = rawMappedOrders.length;
-    let openCount = 0;
-    let inWorkshopCount = 0;
-    let waitingPickupCount = 0;
-    let completedCount = 0;
+  const effectiveSummary = apiOrdersData?.summary || cachedSummary;
 
-    rawMappedOrders.forEach((o) => {
-      if (!['Hoàn tất', 'Đã hủy', 'Từ chối sửa'].includes(o.status)) {
-        openCount++;
-      }
-      if (
-        !['Hoàn tất', 'Đã hủy', 'Từ chối sửa', 'Sẵn sàng trả', 'Chờ khách nhận'].includes(
-          o.status
-        )
-      ) {
-        inWorkshopCount++;
-      }
-      if (['Sẵn sàng trả', 'Chờ khách nhận'].includes(o.status)) {
-        waitingPickupCount++;
-      }
-      if (o.status === 'Hoàn tất') {
-        completedCount++;
-      }
-    });
+  const statusReconciliationCounts = useMemo(() => {
+    const allCount = Number(effectiveSummary?.all_count ?? apiOrdersData?.total ?? rawMappedOrders.length) || 0;
+    const openCount = Number(effectiveSummary?.open_count ?? 0) || 0;
+    const inWorkshopCount = Number(effectiveSummary?.in_workshop_count ?? 0) || 0;
+    const waitingPickupCount = Number(effectiveSummary?.waiting_pickup_count ?? 0) || 0;
+    const completedCount = Number(effectiveSummary?.completed_count ?? 0) || 0;
 
     return {
       all: allCount,
@@ -430,140 +469,41 @@ function RepairsPageContent() {
       completed: completedCount,
       completedCount,
     };
-  }, [rawMappedOrders]);
-
-  const baseFilteredByStatus: RepairOrder[] = useMemo(() => {
-    if (!statusFilter) return rawMappedOrders;
-    if (statusFilter === 'Đơn đang mở') {
-      return rawMappedOrders.filter(
-        (item) => !['Hoàn tất', 'Đã hủy', 'Từ chối sửa'].includes(item.status)
-      );
-    }
-    if (statusFilter === 'Đang sửa trong xưởng') {
-      return rawMappedOrders.filter(
-        (item) =>
-          !['Hoàn tất', 'Đã hủy', 'Từ chối sửa', 'Sẵn sàng trả', 'Chờ khách nhận'].includes(
-            item.status
-          )
-      );
-    }
-    if (statusFilter === 'Chờ khách nhận' || statusFilter === 'Sẵn sàng trả') {
-      return rawMappedOrders.filter((item) =>
-        ['Chờ khách nhận', 'Sẵn sàng trả'].includes(item.status)
-      );
-    }
-    if (statusFilter === 'Chờ linh kiện') {
-      return rawMappedOrders.filter(
-        (item) =>
-          (item.status === 'Chờ linh kiện' ||
-            item.special_parts_status === 'pending' ||
-            item.specialPartsStatus === 'pending') &&
-          !['Hoàn tất', 'Đã hủy', 'Từ chối sửa'].includes(item.status)
-      );
-    }
-    if (statusFilter === 'Trễ thời hạn (>24h)') {
-      const cutoffMs = Date.now() - 24 * 3600 * 1000;
-      return rawMappedOrders.filter((item) => {
-        if (
-          ['Hoàn tất', 'Đã hủy', 'Từ chối sửa', 'Sẵn sàng trả', 'Chờ khách nhận'].includes(
-            item.status
-          )
-        ) {
-          return false;
-        }
-        if (item.createdAt) {
-          const ts = new Date(item.createdAt).getTime();
-          if (!isNaN(ts)) return ts <= cutoffMs;
-        }
-        return true;
-      });
-    }
-    if (statusFilter === 'Tiếp nhận mới' || statusFilter === 'Đang kiểm tra') {
-      return rawMappedOrders.filter((item) =>
-        ['Tiếp nhận mới', 'Đang kiểm tra'].includes(item.status)
-      );
-    }
-    return rawMappedOrders.filter((item) => item.status === statusFilter);
-  }, [rawMappedOrders, statusFilter]);
-
-  const statusFilteredOrders = baseFilteredByStatus;
+  }, [effectiveSummary, apiOrdersData?.total, rawMappedOrders.length]);
 
   const orderCounts = useMemo(() => {
-    let total = 0;
-    let inStore = 0;
-    let cod = 0;
-    let warranty = 0;
-    let specialParts = 0;
-    statusFilteredOrders.forEach((o: any) => {
-      total++;
-      const t = o.order_type || o.orderType || 'in_store';
-      if (t === 'warranty') warranty++;
-      else if (t === 'cod') cod++;
-      else inStore++;
-      if (o.special_parts_status === 'pending' || o.specialPartsStatus === 'pending') {
-        specialParts++;
-      }
-    });
-    return { total, inStore, cod, warranty, specialParts };
-  }, [statusFilteredOrders]);
+    return {
+      total: Number(effectiveSummary?.total ?? apiOrdersData?.total ?? rawMappedOrders.length) || 0,
+      inStore: Number(effectiveSummary?.in_store_count ?? 0) || 0,
+      cod: Number(effectiveSummary?.cod_count ?? 0) || 0,
+      warranty: Number(effectiveSummary?.warranty_count ?? 0) || 0,
+      specialParts: Number(effectiveSummary?.special_parts_count ?? 0) || 0,
+    };
+  }, [effectiveSummary, apiOrdersData?.total, rawMappedOrders.length]);
 
-  const filteredOrders: RepairOrder[] = useMemo(() => {
-    let base = statusFilteredOrders;
-    if (orderTypeFilter === 'special_parts') {
-      base = base.filter(
-        (o: any) => (o.special_parts_status || o.specialPartsStatus) === 'pending'
-      );
-    } else if (orderTypeFilter !== 'all') {
-      base = base.filter(
-        (o: any) => (o.order_type || o.orderType || 'in_store') === orderTypeFilter
-      );
-    }
-    const cleanQ = sanitizeSearchQuery(search).toLowerCase();
-    if (!cleanQ) return base;
-    return base.filter((o) => {
-      return (
-        o.id.toLowerCase().includes(cleanQ) ||
-        o.name.toLowerCase().includes(cleanQ) ||
-        o.phone.toLowerCase().includes(cleanQ) ||
-        matchesPhoneFlexible(o.phone, cleanQ) ||
-        (o.serial || '').toLowerCase().includes(cleanQ) ||
-        o.device.toLowerCase().includes(cleanQ) ||
-        o.issue.toLowerCase().includes(cleanQ)
-      );
-    });
-  }, [statusFilteredOrders, orderTypeFilter, search]);
+  const filteredOrders: RepairOrder[] = rawMappedOrders;
 
   React.useEffect(() => {
     setPage(1);
   }, [orderTypeFilter, statusFilter, search, dateFilter, selectedDate, dateType, branchId]);
 
-  const groupedOrderRows = useMemo(() => groupOrdersForDisplay(filteredOrders), [filteredOrders]);
-
-  const total = groupedOrderRows.length;
-  const lastPage = useMemo(() => {
-    if (perPage === 'all') return 1;
-    const size = Math.max(1, Number(perPage) || 15);
-    return Math.max(1, Math.ceil(total / size));
-  }, [perPage, total]);
-
-  const currentPage = useMemo(() => {
-    if (perPage === 'all') return 1;
-    return Math.min(Math.max(1, page), lastPage);
-  }, [page, lastPage, perPage]);
-
-  const from = useMemo(() => {
-    if (total === 0) return 0;
-    if (perPage === 'all') return 1;
-    const size = Math.max(1, Number(perPage) || 15);
-    return (currentPage - 1) * size + 1;
-  }, [total, perPage, currentPage]);
-
-  const to = useMemo(() => {
-    if (total === 0) return 0;
-    if (perPage === 'all') return total;
-    const size = Math.max(1, Number(perPage) || 15);
-    return Math.min(total, currentPage * size);
-  }, [total, perPage, currentPage]);
+  const total = Number(apiOrdersData?.total ?? filteredOrders.length) || 0;
+  const lastPage =
+    perPage === 'all'
+      ? 1
+      : Math.max(1, Number(apiOrdersData?.last_page ?? Math.ceil(total / Math.max(1, Number(perPage) || 15))));
+  const currentPage =
+    perPage === 'all'
+      ? 1
+      : Math.min(Math.max(1, Number(apiOrdersData?.current_page ?? page)), lastPage);
+  const from =
+    total === 0
+      ? 0
+      : Number(apiOrdersData?.from ?? (perPage === 'all' ? 1 : (currentPage - 1) * (Number(perPage) || 15) + 1));
+  const to =
+    total === 0
+      ? 0
+      : Number(apiOrdersData?.to ?? (perPage === 'all' ? total : Math.min(total, currentPage * (Number(perPage) || 15))));
 
   React.useEffect(() => {
     const handleOperationalEvent = (e: any) => {
@@ -580,12 +520,105 @@ function RepairsPageContent() {
     };
   }, [refetch]);
 
-  React.useEffect(() => {
-    if (initialOrderIdParam && filteredOrders.length > 0) {
-      const target = filteredOrders.find((o) => String(o.id) === String(initialOrderIdParam));
-      if (target) setSelectedOrder(target);
+  // Lazy-fetch chi tiết đơn đầy đủ (GET /api/v1/orders/{id}) khi mở modal chi tiết / sửa / thanh toán / in
+  const selectedOrderDetailId = selectedOrder?.id || null;
+  const {
+    data: selectedOrderDetail,
+    isLoading: isLoadingSelectedOrderDetail,
+    isFetching: isFetchingSelectedOrderDetail,
+    isError: isSelectedOrderDetailError,
+    refetch: refetchSelectedOrderDetail,
+  } = useQuery({
+    queryKey: ['order-detail', selectedOrderDetailId],
+    queryFn: async () => {
+      if (!selectedOrderDetailId) return null;
+      const res = await repairService.getRepairById(selectedOrderDetailId);
+      const o = res?.data || res;
+      return o ? mapRawOrder(o, true) : null;
+    },
+    enabled: Boolean(selectedOrderDetailId),
+    staleTime: 30 * 1000,
+  });
+
+  const isSelectedOrderHydrated = Boolean(
+    selectedOrder &&
+      selectedOrderDetail &&
+      String(selectedOrderDetail.id) === String(selectedOrder.id)
+  );
+
+  const hydratedSelectedOrder = useMemo(() => {
+    if (!selectedOrder) return null;
+    if (selectedOrderDetail && String(selectedOrderDetail.id) === String(selectedOrder.id)) {
+      return {
+        ...selectedOrder,
+        ...selectedOrderDetail,
+        tenant:
+          selectedOrderDetail.tenant ||
+          selectedOrder.tenant ||
+          tenantBranding ||
+          currentUser?.tenant ||
+          undefined,
+      };
     }
-  }, [initialOrderIdParam, filteredOrders]);
+    return selectedOrder;
+  }, [selectedOrder, selectedOrderDetail, tenantBranding, currentUser?.tenant]);
+
+  // Đồng bộ dữ liệu detail trả về từ GET /orders/{id} vào selectedOrder để Canvas, Modal và Print dùng đủ quan hệ
+  React.useEffect(() => {
+    if (selectedOrderDetail && selectedOrder && String(selectedOrderDetail.id) === String(selectedOrder.id)) {
+      setSelectedOrder((prev) => {
+        if (!prev || String(prev.id) !== String(selectedOrderDetail.id)) return prev;
+        return {
+          ...prev,
+          ...selectedOrderDetail,
+          tenant: selectedOrderDetail.tenant || prev.tenant || tenantBranding || currentUser?.tenant || undefined,
+        };
+      });
+    }
+  }, [selectedOrderDetail, tenantBranding, currentUser?.tenant]);
+
+  // Lazy-fetch chi tiết đơn đầy đủ khi mở TechOrderDetailModal trực tiếp từ hàng bảng
+  const techCompleteOrderId = techCompleteOrder?.id || null;
+  const { data: techCompleteOrderDetail } = useQuery({
+    queryKey: ['order-detail', techCompleteOrderId],
+    queryFn: async () => {
+      if (!techCompleteOrderId) return null;
+      const res = await repairService.getRepairById(techCompleteOrderId);
+      const o = res?.data || res;
+      return o ? mapRawOrder(o, true) : null;
+    },
+    enabled: Boolean(techCompleteOrderId),
+    staleTime: 30 * 1000,
+  });
+
+  const hydratedTechCompleteOrder = useMemo(() => {
+    if (!techCompleteOrder) return null;
+    if (techCompleteOrderDetail && String(techCompleteOrderDetail.id) === String(techCompleteOrder.id)) {
+      return { ...techCompleteOrder, ...techCompleteOrderDetail };
+    }
+    return techCompleteOrder;
+  }, [techCompleteOrder, techCompleteOrderDetail]);
+
+  React.useEffect(() => {
+    if (!initialOrderIdParam) return;
+    const target = filteredOrders.find((o) => String(o.id) === String(initialOrderIdParam));
+    if (target) {
+      setSelectedOrder(target);
+      return;
+    }
+    let active = true;
+    repairService
+      .getRepairById(initialOrderIdParam)
+      .then((res) => {
+        if (!active) return;
+        const o = res?.data || res;
+        if (o) setSelectedOrder(mapRawOrder(o, true));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [initialOrderIdParam, filteredOrders, mapRawOrder]);
 
   const handleResumeOrder = async (orderToResume: RepairOrder) => {
     try {
@@ -817,7 +850,7 @@ function RepairsPageContent() {
 
   React.useEffect(() => {
     let active = true;
-    if (!selectedOrderId) return;
+    if (!selectedOrderId || !showAddServiceForm) return;
     serviceService
       .getServices({ device_model_id: selectedOrderDeviceModelId || undefined })
       .then((res) => {
@@ -836,7 +869,7 @@ function RepairsPageContent() {
     return () => {
       active = false;
     };
-  }, [selectedOrderId, selectedOrderDeviceModelId]);
+  }, [selectedOrderId, selectedOrderDeviceModelId, showAddServiceForm]);
 
   const handleAddAdditionalService = async () => {
     if (!selectedOrder) return;
@@ -1129,25 +1162,25 @@ function RepairsPageContent() {
 
   return (
     <AppShell crumbName="Đơn sửa chữa">
-      <div className="space-y-6">
+      <div className="space-y-4">
         {/* Page Heading */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold text-[#81908a] uppercase tracking-[1.05px] mb-1 flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-[#81908a] uppercase tracking-[1.05px] mb-0.5 flex items-center gap-2">
               <span>OPERATIONS</span>
               <span className="w-1.5 h-1.5 rounded-full bg-[#176b51]" />
-              <span className="text-[#176b51] font-bold">
+              <span className="text-[#176b51] font-bold truncate">
                 {branchId === 'all' ? 'Toàn bộ chi nhánh' : branch}
               </span>
             </div>
-            <h1 className="font-heading font-bold text-2xl md:text-3xl text-[#17231f] m-0">
+            <h1 className="font-heading font-bold text-xl sm:text-2xl text-[#17231f] m-0 leading-tight">
               Quản lý đơn sửa chữa
             </h1>
-            <p className="text-sm text-[#81908a] mt-1 mb-0">
+            <p className="hidden sm:block text-xs text-[#81908a] mt-0.5 mb-0">
               Theo dõi toàn bộ vòng đời tiếp nhận, kiểm định và bàn giao theo từng chi nhánh.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto flex-none">
             <Button
               variant="outline"
               size="md"
@@ -1156,7 +1189,7 @@ function RepairsPageContent() {
                 setInitialIntakeType('warranty');
                 setIntakeModalOpen(true);
               }}
-              className="bg-[#e9f4ef] text-[#176b51] border-[#cde4d8] hover:bg-[#d8ede1] font-bold flex items-center gap-1.5"
+              className="h-9 px-2.5 sm:px-3.5 text-xs sm:text-sm bg-[#e9f4ef] text-[#176b51] border-[#cde4d8] hover:bg-[#d8ede1] font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <Icon name="shield" size={14} />
               <span>Tiếp nhận bảo hành</span>
@@ -1170,7 +1203,7 @@ function RepairsPageContent() {
                 setInitialIntakeType('in_store');
                 setIntakeModalOpen(true);
               }}
-              className="flex items-center gap-1.5"
+              className="h-9 px-2.5 sm:px-3.5 text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <span>Tiếp nhận thiết bị</span>
             </Button>
@@ -1235,6 +1268,7 @@ function RepairsPageContent() {
           lastPage={lastPage}
           from={from}
           to={to}
+          serverPaginated={true}
           isTechRole={isTechRole}
           isFulfillingSpecialPart={isFulfillingSpecialPart}
           isGroupingOrders={isGroupingOrders}
@@ -1268,128 +1302,147 @@ function RepairsPageContent() {
               : 'Đơn tại cửa hàng'
           }`}
           footer={
-            <div className="flex flex-wrap items-center justify-between gap-2.5 w-full">
-              <div className="flex flex-wrap items-center gap-2">
-                <PrintButtonDropdown
-                  order={selectedOrder}
-                  batchOrders={selectedOrderBatchOrders}
-                  isPrinting={isSilentPrinting}
-                  direction="up"
-                  onPrint={(ordOrOrds, fmt) => {
-                    if (Array.isArray(ordOrOrds)) {
-                      toast(
-                        `Đang gửi lệnh in phiếu gộp ${ordOrOrds.length} thiết bị (${fmt.toUpperCase()})...`,
-                        'info'
-                      );
-                      printReceipt(ordOrOrds, fmt);
-                    } else {
-                      toast(`Đang gửi lệnh in phiếu ${ordOrOrds.id} (${fmt.toUpperCase()})...`, 'info');
-                      printReceipt(ordOrOrds, fmt);
-                    }
-                  }}
-                  variant="secondary"
-                  size="md"
-                  buttonText="In phiếu tiếp nhận"
-                />
-
-                {canCompleteTechnicalRepair(selectedOrder.status, role || currentUser?.role) && (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    icon="check"
-                    data-testid="repairs-modal-tech-complete-btn"
-                    onClick={() => setTechCompleteOrder(selectedOrder)}
-                    className="bg-[#176b51] hover:bg-[#10583f] text-white font-bold text-xs sm:text-sm shadow-sm"
-                  >
-                    Hoàn thành sửa chữa
-                  </Button>
-                )}
-
-                {['ready_for_return', 'waiting_pickup', 'in_repair', 'waiting_qc'].includes(
-                  normalizeStatusCode(selectedOrder.status)
-                ) && (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    icon="payments"
-                    data-testid="cskh-checkout-btn"
-                    onClick={() => setCheckoutModalOpen(true)}
-                    className="bg-[#176b51] hover:bg-[#10583f] text-white font-bold text-xs sm:text-sm shadow-sm"
-                  >
-                    Thu tiền & Trả máy
-                  </Button>
-                )}
-
-                {canEditOrderComprehensive && (
-                  <Button
-                    variant="outline"
-                    size="md"
-                    icon="edit"
-                    data-testid="admin-edit-order-btn"
-                    onClick={() => setAdminEditModalOpen(true)}
-                    className="text-xs text-[#176b51] border-[#cde4d8] hover:bg-[#e9f4ef] font-bold"
-                  >
-                    Sửa toàn diện
-                  </Button>
-                )}
-
-                {canReturnOrderWithInventoryRestock(selectedOrder.status) && (
-                  <Button
-                    variant="danger"
-                    size="md"
-                    icon="refresh"
-                    data-testid="return-order-restock-btn"
-                    disabled={isTransitioning || isReturningOrder}
-                    onClick={() => {
-                      setReturnOrderReason('');
-                      setReturnOrderToConfirm(selectedOrder);
+            <div className="flex flex-col gap-2 w-full">
+              {/* Row 1: Utility actions (left) + Destructive / Refund actions (right) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <PrintButtonDropdown
+                    order={selectedOrder}
+                    batchOrders={selectedOrderBatchOrders}
+                    isPrinting={isSilentPrinting}
+                    direction="up"
+                    onPrint={(ordOrOrds, fmt) => {
+                      if (Array.isArray(ordOrOrds)) {
+                        toast(
+                          `Đang gửi lệnh in phiếu gộp ${ordOrOrds.length} thiết bị (${fmt.toUpperCase()})...`,
+                          'info'
+                        );
+                        printReceipt(ordOrOrds, fmt);
+                      } else {
+                        toast(`Đang gửi lệnh in phiếu ${ordOrOrds.id} (${fmt.toUpperCase()})...`, 'info');
+                        printReceipt(ordOrOrds, fmt);
+                      }
                     }}
-                    className="text-xs font-bold"
-                  >
-                    Hoàn trả đơn hàng (Hoàn kho)
-                  </Button>
-                )}
+                    variant="secondary"
+                    size="sm"
+                    buttonText="In phiếu tiếp nhận"
+                  />
 
-                {(role === 'admin' || role === 'super_admin') && (
-                  <Button
-                    variant="danger"
-                    size="md"
-                    icon="trash"
-                    data-testid="admin-delete-order-btn"
-                    onClick={() => setAdminDeleteModalOpen(true)}
-                    className="text-xs font-bold"
-                  >
-                    Xóa đơn
-                  </Button>
-                )}
-
-                {['completed', 'ready_for_return', 'waiting_pickup'].includes(
-                  normalizeStatusCode(selectedOrder.status)
-                ) &&
-                  normalizeStatusCode(selectedOrder.status) !== 'refunded' &&
-                  ['admin', 'super_admin', 'cashier', 'cskh'].includes(role || '') && (
+                  {canEditOrderComprehensive && (
                     <Button
                       variant="outline"
-                      size="md"
-                      icon="payments"
-                      data-testid="refund-order-btn"
-                      onClick={() => setRefundModalOpen(true)}
-                      className="text-xs text-[#bc5b52] border-[#f5c2c2] hover:bg-[#fbeaea] font-bold"
+                      size="sm"
+                      icon="edit"
+                      data-testid="admin-edit-order-btn"
+                      onClick={() => setAdminEditModalOpen(true)}
+                      className="!h-8 text-xs text-[#176b51] border-[#cde4d8] hover:bg-[#e9f4ef] font-bold whitespace-nowrap leading-none"
                     >
-                      Hoàn tiền đơn
+                      Sửa toàn diện
                     </Button>
                   )}
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    title="Mở trang tra cứu"
+                    onClick={() => router.push(`/track/${selectedOrder.id}`)}
+                    className="!h-8 text-xs text-[#4a5c54] border-[#d6dfda] hover:bg-[#f6f8f6] font-semibold whitespace-nowrap leading-none"
+                  >
+                    Tra cứu ↗
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {canReturnOrderWithInventoryRestock(selectedOrder.status) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon="refresh"
+                      data-testid="return-order-restock-btn"
+                      title="Hoàn trả đơn hàng (Hoàn kho)"
+                      disabled={isTransitioning || isReturningOrder}
+                      onClick={() => {
+                        setReturnOrderReason('');
+                        setReturnOrderToConfirm(selectedOrder);
+                      }}
+                      className="!h-8 text-xs text-[#bc5b52] border-[#f5c2c2] hover:bg-[#fbeaea] font-bold whitespace-nowrap leading-none"
+                    >
+                      Hoàn trả đơn (Hoàn kho)
+                    </Button>
+                  )}
+
+                  {['completed', 'ready_for_return', 'waiting_pickup'].includes(
+                    normalizeStatusCode(selectedOrder.status)
+                  ) &&
+                    normalizeStatusCode(selectedOrder.status) !== 'refunded' &&
+                    ['admin', 'super_admin', 'cashier', 'cskh'].includes(role || '') && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon="payments"
+                        data-testid="refund-order-btn"
+                        onClick={() => setRefundModalOpen(true)}
+                        className="!h-8 text-xs text-[#bc5b52] border-[#f5c2c2] hover:bg-[#fbeaea] font-bold whitespace-nowrap leading-none"
+                      >
+                        Hoàn tiền đơn
+                      </Button>
+                    )}
+
+                  {(role === 'admin' || role === 'super_admin') && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon="trash"
+                      data-testid="admin-delete-order-btn"
+                      onClick={() => setAdminDeleteModalOpen(true)}
+                      className="!h-8 text-xs font-bold whitespace-nowrap leading-none"
+                    >
+                      Xóa đơn
+                    </Button>
+                  )}
+                </div>
               </div>
-              <div className="flex gap-2">
-                <Button variant="ghost" onClick={() => setSelectedOrder(null)}>
+
+              {/* Row 2: Primary Workflow CTAs + Close */}
+              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full pt-2 border-t border-[#e9eeeb]">
+                <Button
+                  variant="ghost"
+                  size="md"
+                  onClick={() => setSelectedOrder(null)}
+                  className="text-xs sm:text-sm"
+                >
                   Đóng
                 </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => router.push(`/track/${selectedOrder.id}`)}
-                >
-                  Mở trang tra cứu ↗
-                </Button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {canCompleteTechnicalRepair(selectedOrder.status, role || currentUser?.role) && (
+                    <Button
+                      variant="primary"
+                      size="md"
+                      icon="check"
+                      data-testid="repairs-modal-tech-complete-btn"
+                      onClick={() => setTechCompleteOrder(selectedOrder)}
+                      className="bg-[#176b51] hover:bg-[#10583f] text-white font-bold text-xs sm:text-sm shadow-sm whitespace-nowrap"
+                    >
+                      Hoàn thành sửa chữa
+                    </Button>
+                  )}
+
+                  {['ready_for_return', 'waiting_pickup', 'in_repair', 'waiting_qc'].includes(
+                    normalizeStatusCode(selectedOrder.status)
+                  ) && (
+                    <Button
+                      variant="primary"
+                      size="md"
+                      icon="payments"
+                      data-testid="cskh-checkout-btn"
+                      onClick={() => setCheckoutModalOpen(true)}
+                      className="bg-[#176b51] hover:bg-[#10583f] text-white font-bold text-xs sm:text-sm shadow-sm whitespace-nowrap"
+                    >
+                      Thu tiền & Trả máy
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           }
@@ -1460,20 +1513,22 @@ function RepairsPageContent() {
       )}
 
       {/* Intake Wizard Modal */}
-      <IntakeWizardModal
-        isOpen={intakeModalOpen}
-        initialIntakeType={initialIntakeType}
-        defaultOrderType={initialIntakeType}
-        onClose={() => setIntakeModalOpen(false)}
-        onSuccess={() => {
-          setIntakeModalOpen(false);
-          refetch();
-          if (invalidateOrders) invalidateOrders();
-        }}
-      />
+      {intakeModalOpen && (
+        <IntakeWizardModal
+          isOpen={intakeModalOpen}
+          initialIntakeType={initialIntakeType}
+          defaultOrderType={initialIntakeType}
+          onClose={() => setIntakeModalOpen(false)}
+          onSuccess={() => {
+            setIntakeModalOpen(false);
+            refetch();
+            if (invalidateOrders) invalidateOrders();
+          }}
+        />
+      )}
 
       {/* CSKH Simplified Checkout Modal */}
-      {selectedOrder && (
+      {checkoutModalOpen && selectedOrder && (
         <CheckoutHandoverModal
           isOpen={checkoutModalOpen}
           order={selectedOrder}
@@ -1491,6 +1546,7 @@ function RepairsPageContent() {
             setCheckoutModalOpen(false);
             setSelectedOrder(mergedOrder);
             updateOrder(mergedOrder);
+            queryClient.invalidateQueries({ queryKey: ['order-detail', mergedOrder.id] });
             refetch();
             if (invalidateOrders) invalidateOrders();
           }}
@@ -1498,10 +1554,23 @@ function RepairsPageContent() {
       )}
 
       {/* Admin / Staff Edit Order Modal (Sửa toàn diện) */}
-      {selectedOrder && canEditOrderComprehensive && (
+      {adminEditModalOpen && selectedOrder && canEditOrderComprehensive && (
         <AdminEditOrderModal
           isOpen={adminEditModalOpen}
-          order={selectedOrder}
+          order={hydratedSelectedOrder || selectedOrder}
+          isDetailLoading={
+            !isSelectedOrderHydrated &&
+            (isLoadingSelectedOrderDetail || isFetchingSelectedOrderDetail)
+          }
+          isDetailReady={isSelectedOrderHydrated}
+          detailError={
+            isSelectedOrderDetailError
+              ? 'Không thể tải đầy đủ chi tiết đơn hàng. Vui lòng thử lại trước khi lưu.'
+              : null
+          }
+          onRetryDetail={() => {
+            void refetchSelectedOrderDetail();
+          }}
           onClose={() => setAdminEditModalOpen(false)}
           onSuccess={(updatedOrder) => {
             const mergedOrder: RepairOrder = {
@@ -1516,6 +1585,7 @@ function RepairsPageContent() {
             setAdminEditModalOpen(false);
             setSelectedOrder(mergedOrder);
             updateOrder(mergedOrder);
+            queryClient.invalidateQueries({ queryKey: ['order-detail', mergedOrder.id] });
             refetch();
             if (invalidateOrders) invalidateOrders();
           }}
@@ -1564,7 +1634,7 @@ function RepairsPageContent() {
       )}
 
       {/* Admin Confirm Delete Order Modal */}
-      {selectedOrder && (role === 'admin' || role === 'super_admin') && (
+      {adminDeleteModalOpen && selectedOrder && (role === 'admin' || role === 'super_admin') && (
         <ConfirmDeleteOrderModal
           isOpen={adminDeleteModalOpen}
           order={selectedOrder}
@@ -1579,7 +1649,7 @@ function RepairsPageContent() {
       )}
 
       {/* Refund Order Modal */}
-      {selectedOrder && (
+      {refundModalOpen && selectedOrder && (
         <RefundModal
           isOpen={refundModalOpen}
           onClose={() => setRefundModalOpen(false)}
@@ -1594,12 +1664,15 @@ function RepairsPageContent() {
       )}
 
       {/* Tech Order Detail / Complete Repair Modal */}
-      {techCompleteOrder && (
+      {hydratedTechCompleteOrder && (
         <TechOrderDetailModal
-          isOpen={Boolean(techCompleteOrder)}
-          order={techCompleteOrder}
+          isOpen={Boolean(hydratedTechCompleteOrder)}
+          order={hydratedTechCompleteOrder}
           onClose={() => setTechCompleteOrder(null)}
           onCompleteSuccess={() => {
+            if (techCompleteOrder?.id) {
+              queryClient.invalidateQueries({ queryKey: ['order-detail', techCompleteOrder.id] });
+            }
             setTechCompleteOrder(null);
             refetch();
             if (invalidateOrders) invalidateOrders();

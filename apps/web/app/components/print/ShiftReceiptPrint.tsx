@@ -84,7 +84,7 @@ export const ShiftReceiptPrintModal: React.FC<ShiftReceiptPrintModalProps> = ({
                 onClick={() => setFormat('k80')}
                 className={`px-3 py-1 rounded-[6px] text-xs font-bold transition-all ${
                   format === 'k80'
-                    ? 'bg-white text-[#176b51] shadow-xs'
+                    ? 'bg-white text-[#176b51] shadow-card'
                     : 'text-[#81908a] hover:text-[#17231f]'
                 }`}
               >
@@ -95,7 +95,7 @@ export const ShiftReceiptPrintModal: React.FC<ShiftReceiptPrintModalProps> = ({
                 onClick={() => setFormat('a4')}
                 className={`px-3 py-1 rounded-[6px] text-xs font-bold transition-all ${
                   format === 'a4'
-                    ? 'bg-white text-[#176b51] shadow-xs'
+                    ? 'bg-white text-[#176b51] shadow-card'
                     : 'text-[#81908a] hover:text-[#17231f]'
                 }`}
               >
@@ -139,11 +139,11 @@ export const ShiftReceiptPrintModal: React.FC<ShiftReceiptPrintModalProps> = ({
           <div className="shift-print-container">
             {format === 'k80' ? (
               /* ================= KHỔ IN NHIỆT K80 (80mm) ================= */
-              <div className="w-full max-w-[80mm] mx-auto bg-white p-3 border border-[#e5ece8] rounded shadow-xs text-[#17231f] text-[11px] font-mono leading-tight">
+              <div className="w-full max-w-[80mm] mx-auto bg-white p-3 border border-[#e5ece8] rounded shadow-card text-[#17231f] text-[11px] font-mono leading-tight">
                 {/* Header */}
                 <div className="text-center pb-2 border-b border-dashed border-[#b8c5bf]">
                   <div className="font-bold text-xs uppercase tracking-tight font-sans">
-                    {tenant?.name || 'PODSCARE REPAIR OS'}
+                    {tenant?.name || 'FIXO REPAIR OS'}
                   </div>
                   <div className="text-[10px] text-[#556961] mt-0.5">
                     {branch?.name} · {branch?.phone || '1900.6868'}
@@ -263,17 +263,17 @@ export const ShiftReceiptPrintModal: React.FC<ShiftReceiptPrintModalProps> = ({
                 </div>
 
                 <div className="text-center text-[9px] text-[#81908a] pt-2 border-t border-dotted border-[#cbd6d0] font-sans">
-                  Biên bản in tự động từ hệ thống PodsCare OS
+                  Biên bản in tự động từ hệ thống FIXO OS
                 </div>
               </div>
             ) : (
               /* ================= KHỔ IN VĂN BẢN A4 ================= */
-              <div className="w-full max-w-[210mm] mx-auto bg-white p-8 border border-[#e5ece8] rounded shadow-xs text-[#17231f] text-xs font-sans leading-relaxed">
+              <div className="w-full max-w-[210mm] mx-auto bg-white p-8 border border-[#e5ece8] rounded shadow-card text-[#17231f] text-xs font-sans leading-relaxed">
                 {/* Header Hành chính */}
                 <div className="flex justify-between items-start pb-4 border-b-2 border-[#176b51]">
                   <div>
                     <div className="font-bold text-sm uppercase text-[#176b51] tracking-tight">
-                      {tenant?.name || 'HỆ THỐNG SỬA CHỮA PODSCARE'}
+                      {tenant?.name || 'HỆ THỐNG SỬA CHỮA FIXO'}
                     </div>
                     <div className="font-semibold text-xs text-[#17231f] mt-0.5">
                       {branch?.name}

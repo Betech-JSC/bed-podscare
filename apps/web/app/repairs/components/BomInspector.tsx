@@ -134,7 +134,7 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
       {Boolean(order.special_parts_needed || order.specialPartsNeeded || order.special_parts_status) && (
         <div
           data-testid="drawer-special-parts-warning"
-          className={`p-4 rounded-[10px] border-2 space-y-3 shadow-xs ${
+          className={`p-4 rounded-[10px] border-2 space-y-3 shadow-card ${
             isSpecialPartPurchased
               ? 'bg-[#e9f4ef] border-[#176b51]'
               : 'bg-red-50/60 border-red-400 ring-1 ring-red-400/20'
@@ -224,7 +224,7 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
       {(normalizeStatusCode(order.status) === 'waiting_parts' ||
         Boolean(order.parts_needed) ||
         Boolean(order.partsNeeded)) && (
-        <div className="p-4 bg-[#faf1df] rounded-[10px] border border-[#f2deba] space-y-2.5 shadow-xs">
+        <div className="p-4 bg-[#faf1df] rounded-[10px] border border-[#f2deba] space-y-2.5 shadow-card">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-bold text-[#b77a21] uppercase tracking-wide m-0 flex items-center gap-1.5">
               <Icon name="alert" size={14} className="text-[#b77a21]" /> YÊU CẦU LINH KIỆN TỪ PHÒNG KỸ THUẬT
@@ -275,7 +275,7 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
       )}
 
       {/* BẢNG KÊ DỊCH VỤ SỬA CHỮA & CHI PHÍ (Bảo toàn ẩn giá tuyệt đối với role tech/technician) */}
-      <div className="p-4 bg-[#fbfdfc] rounded-[10px] border border-[#e9eeeb] space-y-3.5 shadow-xs">
+      <div className="p-4 bg-[#fbfdfc] rounded-[10px] border border-[#e9eeeb] space-y-3.5 shadow-card">
         <div className="flex items-center justify-between pb-2 border-b border-[#e9eeeb]">
           <h4 className="text-xs font-bold text-[#176b51] uppercase tracking-[0.8px] m-0 flex items-center gap-1.5">
             <Icon name="receipt" size={14} className="text-[#176b51]" />{' '}
@@ -334,7 +334,8 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
                 </label>
                 <Input
                   data-testid="cskh-add-service-filter-input"
-                  placeholder="🔍 Gõ lọc nhanh lỗi hoặc linh kiện (VD: pin, màng loa, kính cảm ứng...)"
+                  icon={<Icon name="search" size={14} />}
+                  placeholder="Gõ lọc nhanh lỗi hoặc linh kiện (VD: pin, màng loa, kính cảm ứng...)"
                   value={serviceQuickFilter}
                   onChange={(e) => setServiceQuickFilter(e.target.value)}
                 />
@@ -379,13 +380,14 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
                           <span>+ {item.issue_name}</span>
                           {firstPart && (
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono ${
                                 isPicked
                                   ? 'bg-white/20 text-white'
                                   : 'bg-[#e9f4ef] text-[#176b51]'
                               }`}
                             >
-                              🔧 {firstPart.part_name} ×{firstPart.quantity}
+                              <Icon name="wrench" size={11} />
+                              <span>{firstPart.part_name} ×{firstPart.quantity}</span>
                             </span>
                           )}
                         </button>
@@ -441,7 +443,8 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
                         key={pt.part_sku}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#e9f4ef] text-[#176b51] border border-[#cde4d8] text-[11px] font-semibold"
                       >
-                        <span>🔧 {pt.part_name}</span>
+                        <Icon name="wrench" size={11} />
+                        <span>{pt.part_name}</span>
                         <span className="font-mono text-[10px]">({pt.part_sku})</span>
                         <span className="font-mono font-bold">×{pt.quantity}</span>
                       </span>
@@ -515,7 +518,8 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
                       key={`${pt.part_sku}-${pIdx}`}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#e9f4ef] text-[#176b51] border border-[#cde4d8] text-[11px] font-semibold"
                     >
-                      <span>🔧 {pt.part_name}</span>
+                      <Icon name="wrench" size={11} />
+                      <span>{pt.part_name}</span>
                       <span className="font-mono text-[10px]">({pt.part_sku})</span>
                       <span className="font-mono font-bold">×{pt.quantity}</span>
                     </span>
@@ -602,7 +606,8 @@ export const BomInspector: React.FC<BomInspectorProps> = ({
                               key={`${pt.part_sku}-${pIdx}`}
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white text-[#176b51] border border-[#cde4d8] text-[11px] font-semibold"
                             >
-                              <span>🔧 {pt.part_name}</span>
+                              <Icon name="wrench" size={11} />
+                        <span>{pt.part_name}</span>
                               <span className="font-mono text-[10px]">({pt.part_sku})</span>
                               <span className="font-mono font-bold">×{pt.quantity}</span>
                             </span>

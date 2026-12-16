@@ -533,7 +533,7 @@ export const VideoModal: React.FC<VideoModalProps> = ({ isOpen, onClose }) => {
                     </div>
 
                     {/* QR Code Graphic Frame */}
-                    <div className="w-24 h-24 bg-white p-2 rounded-lg border border-[#ccd5d1] shadow-xs flex items-center justify-center relative mb-2">
+                    <div className="w-24 h-24 bg-white p-2 rounded-lg border border-[#ccd5d1] shadow-card flex items-center justify-center relative mb-2">
                       <Icon name="qr" size={68} className="text-[#102d35]" />
                       <div className="absolute inset-0 flex items-center justify-center">
                         <div className="w-6 h-6 rounded bg-[#176b58] text-white flex items-center justify-center font-bold text-[9px]">

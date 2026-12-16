@@ -1,6 +1,7 @@
 # OpenSpec
 openspec/
 .agents/
+.agent/
 qa-evidence/
 
 # Dependencies
@@ -45,3 +46,5 @@ graphify-out/
 config.bat
 /.vscode
 .env
+
+*.log

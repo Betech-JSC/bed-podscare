@@ -137,7 +137,10 @@ test('SaaS Subscription: Topbar & AppShell support Plan Badge', () => {
   assert.ok(topbarContent.includes('planBadgeSlot'), 'Topbar must define and render planBadgeSlot');
   assert.ok(shellContent.includes('planBadgeSlot='), 'AppShell must pass planBadgeSlot into Topbar');
   assert.ok(shellContent.includes('/subscription'), 'Badge must navigate to /subscription');
-  assert.ok(shellContent.includes('saasService'), 'AppShell must load saasService for plan badge');
+  assert.ok(
+    shellContent.includes('currentUser?.tenant') || shellContent.includes('saasService'),
+    'AppShell must resolve plan badge from /auth/me currentUser.tenant (or saasService)'
+  );
 });
 
 test('SaaS Subscription: @podscare/api-client exports saasService', () => {

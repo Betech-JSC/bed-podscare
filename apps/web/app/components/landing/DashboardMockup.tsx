@@ -22,7 +22,7 @@ export const DashboardMockup: React.FC = () => {
             <span className="w-3 h-3 rounded-full bg-[#27c93f] inline-block border border-[#1aab29]/40" />
           </div>
 
-          <div className="flex items-center gap-2 px-3 py-1 bg-white border border-[#e6ebe8] rounded-md text-[11px] font-medium text-[#71817b] shadow-xs">
+          <div className="flex items-center gap-2 px-3 py-1 bg-white border border-[#e6ebe8] rounded-md text-[11px] font-medium text-[#71817b] shadow-card">
             <span className="w-1.5 h-1.5 rounded-full bg-[#176b58] animate-pulse" />
             <span>app.fixo.com.vn/dashboard</span>
           </div>
@@ -45,7 +45,7 @@ export const DashboardMockup: React.FC = () => {
               </div>
 
               <div className="space-y-1 text-[11px]">
-                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-[#176b58] text-white font-semibold shadow-xs">
+                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-[#176b58] text-white font-semibold shadow-card">
                   <Icon name="dashboard" size={12} />
                   <span>Tổng quan</span>
                 </div>
@@ -97,14 +97,14 @@ export const DashboardMockup: React.FC = () => {
                   </h3>
                   <p className="text-[11px] text-[#71817b]">Hôm nay, 02/10/2026</p>
                 </div>
-                <span className="text-[10px] font-semibold bg-white border border-[#e6ebe8] text-[#52615c] px-2.5 py-1 rounded-md shadow-xs">
+                <span className="text-[10px] font-semibold bg-white border border-[#e6ebe8] text-[#52615c] px-2.5 py-1 rounded-md shadow-card">
                   Tháng 10/2026
                 </span>
               </div>
 
               {/* 4 KPI Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 mb-4">
-                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-xs">
+                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-card">
                   <span className="text-[9px] font-medium text-[#71817b] block">Doanh thu</span>
                   <span className="font-heading font-extrabold text-[14px] sm:text-[15px] text-[#102d35] block leading-tight mt-0.5">
                     24.500.000đ
@@ -112,7 +112,7 @@ export const DashboardMockup: React.FC = () => {
                   <span className="text-[9px] font-bold text-[#176b58] block mt-0.5">↑ 12%</span>
                 </div>
 
-                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-xs">
+                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-card">
                   <span className="text-[9px] font-medium text-[#71817b] block">Đơn sửa</span>
                   <span className="font-heading font-extrabold text-[14px] sm:text-[15px] text-[#102d35] block leading-tight mt-0.5">
                     56 đơn
@@ -120,7 +120,7 @@ export const DashboardMockup: React.FC = () => {
                   <span className="text-[9px] font-bold text-[#176b58] block mt-0.5">↑ 20%</span>
                 </div>
 
-                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-xs">
+                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-card">
                   <span className="text-[9px] font-medium text-[#71817b] block">Khách mới</span>
                   <span className="font-heading font-extrabold text-[14px] sm:text-[15px] text-[#102d35] block leading-tight mt-0.5">
                     38 khách
@@ -128,7 +128,7 @@ export const DashboardMockup: React.FC = () => {
                   <span className="text-[9px] font-bold text-[#176b58] block mt-0.5">↑ 15%</span>
                 </div>
 
-                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-xs">
+                <div className="bg-white p-2.5 rounded-lg border border-[#e6ebe8] shadow-card">
                   <span className="text-[9px] font-medium text-[#71817b] block">Linh kiện tồn</span>
                   <span className="font-heading font-extrabold text-[14px] sm:text-[15px] text-[#102d35] block leading-tight mt-0.5">
                     320 mã
@@ -140,7 +140,7 @@ export const DashboardMockup: React.FC = () => {
               {/* 2 Charts Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-[1.5fr_1fr] gap-2.5">
                 {/* Bar Chart: Doanh thu theo ngày */}
-                <div className="bg-white p-3 rounded-lg border border-[#e6ebe8] shadow-xs flex flex-col justify-between">
+                <div className="bg-white p-3 rounded-lg border border-[#e6ebe8] shadow-card flex flex-col justify-between">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[10px] font-bold text-[#102d35]">Doanh thu theo ngày</span>
                     <span className="text-[9px] text-[#84918d]">10 ngày qua</span>
@@ -167,7 +167,7 @@ export const DashboardMockup: React.FC = () => {
                 </div>
 
                 {/* Donut Chart: Tình trạng đơn hàng */}
-                <div className="bg-white p-3 rounded-lg border border-[#e6ebe8] shadow-xs flex flex-col items-center justify-between">
+                <div className="bg-white p-3 rounded-lg border border-[#e6ebe8] shadow-card flex flex-col items-center justify-between">
                   <div className="w-full flex items-center justify-between mb-1">
                     <span className="text-[10px] font-bold text-[#102d35]">Tình trạng đơn</span>
                     <span className="text-[9px] text-[#176b58] font-bold">56 đơn</span>
@@ -239,7 +239,7 @@ export const DashboardMockup: React.FC = () => {
 
           {/* 3 Realtime Repair Tickets */}
           <div className="px-2 space-y-1.5 pb-2">
-            <div className="p-1.5 bg-white rounded-lg border border-[#e6ebe8] shadow-xs">
+            <div className="p-1.5 bg-white rounded-lg border border-[#e6ebe8] shadow-card">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[8px] font-extrabold text-[#102d35]">
                   #FX26-00983
@@ -253,7 +253,7 @@ export const DashboardMockup: React.FC = () => {
               </p>
             </div>
 
-            <div className="p-1.5 bg-white rounded-lg border border-[#e6ebe8] shadow-xs">
+            <div className="p-1.5 bg-white rounded-lg border border-[#e6ebe8] shadow-card">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[8px] font-extrabold text-[#102d35]">
                   #FX26-00982
@@ -267,7 +267,7 @@ export const DashboardMockup: React.FC = () => {
               </p>
             </div>
 
-            <div className="p-1.5 bg-white rounded-lg border border-[#e6ebe8] shadow-xs">
+            <div className="p-1.5 bg-white rounded-lg border border-[#e6ebe8] shadow-card">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[8px] font-extrabold text-[#102d35]">
                   #FX26-00981

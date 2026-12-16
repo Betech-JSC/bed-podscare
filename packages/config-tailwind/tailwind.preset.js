@@ -19,20 +19,20 @@ module.exports = {
         ink: {
           primary: '#17231f',
           DEFAULT: '#17231f',
-          muted: '#81908a',
-          subtle: '#9aa59f',
+          muted: '#5c6b65',
+          subtle: '#75857e',
         },
         line: {
           DEFAULT: '#e9eeeb',
           subtle: '#f0f3f1',
         },
         status: {
-          wait: { text: '#b77a21', bg: '#faf3e7', DEFAULT: '#b77a21' },
-          progress: { text: '#4778a4', bg: '#edf4f8', DEFAULT: '#4778a4' },
-          ready: { text: '#28805e', bg: '#eaf5ef', DEFAULT: '#28805e' },
-          danger: { text: '#bc5b52', bg: '#fbefed', DEFAULT: '#bc5b52' },
-          new: { text: '#7e729c', bg: '#f2eff8', DEFAULT: '#7e729c' },
-          gray: { text: '#77847e', bg: '#f0f3f1', DEFAULT: '#77847e' },
+          wait: { text: '#8c5a12', bg: '#faf3e7', DEFAULT: '#8c5a12' },
+          progress: { text: '#2d5c86', bg: '#edf4f8', DEFAULT: '#2d5c86' },
+          ready: { text: '#186346', bg: '#eaf5ef', DEFAULT: '#186346' },
+          danger: { text: '#9e3e36', bg: '#fbefed', DEFAULT: '#9e3e36' },
+          new: { text: '#5c507b', bg: '#f2eff8', DEFAULT: '#5c507b' },
+          gray: { text: '#525f59', bg: '#f0f3f1', DEFAULT: '#525f59' },
         }
       },
       fontFamily: {

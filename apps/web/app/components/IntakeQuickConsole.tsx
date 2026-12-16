@@ -385,7 +385,7 @@ export const IntakeQuickConsole: React.FC<IntakeQuickConsoleProps> = ({
                       onClick={() => handleSelectWatchSize(size)}
                       className={`px-2.5 py-1 rounded-[6px] text-xs font-bold border transition-all cursor-pointer ${
                         isActive
-                          ? 'bg-[#176b51] text-white border-[#176b51] shadow-2xs'
+                          ? 'bg-[#176b51] text-white border-[#176b51] shadow-sm'
                           : 'bg-white text-[#17231f] border-[#d6e4dc] hover:bg-[#e9f4ef] hover:border-[#176b51]'
                       }`}
                     >

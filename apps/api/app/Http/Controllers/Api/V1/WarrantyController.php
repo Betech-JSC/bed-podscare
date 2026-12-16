@@ -56,23 +56,20 @@ class WarrantyController extends Controller
         $todayDate = now()->startOfDay()->toDateString();
         $expiringLimit = now()->addDays(7)->endOfDay()->toDateTimeString();
 
-        $totalCount = (clone $baseQuery)->count();
-        $activeCount = (clone $baseQuery)
-            ->where('status', 'active')
-            ->where('end_date', '>=', $todayDate)
-            ->count();
-        $expiringSoonCount = (clone $baseQuery)
-            ->where('status', 'active')
-            ->where('end_date', '>=', $todayDate)
-            ->where('end_date', '<=', $expiringLimit)
-            ->count();
-        $expiredCount = (clone $baseQuery)
-            ->where(function ($q) use ($todayDate) {
-                $q->where('status', '!=', 'active')
-                  ->orWhere('end_date', '<', $todayDate)
-                  ->orWhereNull('end_date');
-            })
-            ->count();
+        $statsRow = (clone $baseQuery)
+            ->selectRaw(
+                "COUNT(*) as total_count,
+                SUM(CASE WHEN status = 'active' AND end_date >= ? THEN 1 ELSE 0 END) as active_count,
+                SUM(CASE WHEN status = 'active' AND end_date >= ? AND end_date <= ? THEN 1 ELSE 0 END) as expiring_soon_count,
+                SUM(CASE WHEN status != 'active' OR end_date < ? OR end_date IS NULL THEN 1 ELSE 0 END) as expired_count",
+                [$todayDate, $todayDate, $expiringLimit, $todayDate]
+            )
+            ->first();
+
+        $totalCount = (int) ($statsRow->total_count ?? 0);
+        $activeCount = (int) ($statsRow->active_count ?? 0);
+        $expiringSoonCount = (int) ($statsRow->expiring_soon_count ?? 0);
+        $expiredCount = (int) ($statsRow->expired_count ?? 0);
 
         $summary = [
             'total'                    => $totalCount,
@@ -86,11 +83,11 @@ class WarrantyController extends Controller
         ];
 
         $query = (clone $baseQuery)->with([
-            'repairOrder.technician',
-            'repairOrder.qcInspections',
-            'repairOrder.branch',
-            'customer',
-            'deviceModel',
+            'repairOrder:id,order_code,serial_number,status,branch_id,technician_id,issue_description,created_at',
+            'repairOrder.technician:id,name',
+            'repairOrder.branch:id,name,code',
+            'customer:id,name,phone',
+            'deviceModel:id,name,category',
         ]);
 
         if ($status = $request->input('status')) {
@@ -157,7 +154,7 @@ class WarrantyController extends Controller
             ], 'Lấy danh sách bảo hành thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $warranties = $query->latest('id')->paginate($perPage);
         $paginated = $warranties->toArray();
         $paginated['summary'] = $summary;
@@ -327,20 +324,30 @@ class WarrantyController extends Controller
         $codeTokens = $code !== '' ? PhoneHelper::extractSearchTokens($code) : null;
 
         if ($code !== '' && $phone !== '') {
-            $query->where(function ($q) use ($code) {
-                $q->where('warranty_code', $code)
-                  ->orWhere('warranty_code', 'like', "%{$code}%")
-                  ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', 'like', "%{$code}%"));
+            $query->where(function ($q) use ($code, $user) {
+                if ($user) {
+                    $q->where('warranty_code', $code)
+                      ->orWhere('warranty_code', 'like', "%{$code}%")
+                      ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', 'like', "%{$code}%"));
+                } else {
+                    $q->where('warranty_code', $code)
+                      ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', $code));
+                }
             });
             $query->whereHas('customer', function ($q) use ($phone) {
                 $q->withoutGlobalScopes();
                 PhoneHelper::applyPhoneColumnSearch($q, 'phone', $phone, 'and');
             });
         } elseif ($code !== '') {
-            $query->where(function ($q) use ($code, $codeTokens) {
-                $q->where('warranty_code', $code)
-                  ->orWhere('warranty_code', 'like', "%{$code}%")
-                  ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', 'like', "%{$code}%"));
+            $query->where(function ($q) use ($code, $codeTokens, $user) {
+                if ($user) {
+                    $q->where('warranty_code', $code)
+                      ->orWhere('warranty_code', 'like', "%{$code}%")
+                      ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', 'like', "%{$code}%"));
+                } else {
+                    $q->where('warranty_code', $code)
+                      ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', $code));
+                }
 
                 if ($codeTokens && $codeTokens['isPhoneLike']) {
                     $q->orWhereHas('customer', function ($cq) use ($code) {
@@ -351,33 +358,42 @@ class WarrantyController extends Controller
             });
         } elseif ($phone !== '') {
             $phoneTokens = PhoneHelper::extractSearchTokens($phone);
-            $query->where(function ($q) use ($phone, $phoneTokens) {
+            $query->where(function ($q) use ($phone, $phoneTokens, $user) {
                 $q->whereHas('customer', function ($cq) use ($phone) {
                     $cq->withoutGlobalScopes();
                     PhoneHelper::applyPhoneColumnSearch($cq, 'phone', $phone, 'and');
                 });
                 if (! $phoneTokens['isPhoneLike']) {
-                    $q->orWhere('warranty_code', 'like', "%{$phone}%")
-                      ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', 'like', "%{$phone}%"));
+                    if ($user) {
+                        $q->orWhere('warranty_code', 'like', "%{$phone}%")
+                          ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', 'like', "%{$phone}%"));
+                    } else {
+                        $q->orWhere('warranty_code', $phone)
+                          ->orWhereHas('repairOrder', fn ($rq) => $rq->withoutGlobalScopes()->where('order_code', $phone));
+                    }
                 }
             });
         }
 
-        $limit = min(max((int) $request->input('limit', 200), 1), 500);
+        $maxLimit = $user ? 500 : 5;
+        $defaultLimit = $user ? 200 : 5;
+        $limit = min(max((int) $request->input('limit', $defaultLimit), 1), $maxLimit);
         $results = $query->latest('id')->limit($limit)->get();
 
         if ($results->isEmpty()) {
             return $this->empty('Không tìm thấy thông tin bảo hành phù hợp.');
         }
 
-        // Chỉ mở khóa PII khi cung cấp đồng thời cả code và phone khớp nhau, hoặc khi nhân sự đăng nhập đúng Tenant
+        // Chỉ mở khóa PII khi cung cấp đồng thời cả code chính xác và phone khớp nhau, hoặc khi nhân sự đăng nhập đúng Tenant
         foreach ($results as $warranty) {
             $isVerified = false;
 
             if ($user) {
                 $isVerified = true;
             } elseif ($code !== '' && $phone !== '' && $warranty->customer && ! empty($warranty->customer->phone)) {
-                $isVerified = PiiHelper::isPhoneMatching($phone, $warranty->customer->phone);
+                $exactCodeMatch = strcasecmp((string) $warranty->warranty_code, $code) === 0
+                    || ($warranty->repairOrder && strcasecmp((string) $warranty->repairOrder->order_code, $code) === 0);
+                $isVerified = $exactCodeMatch && PiiHelper::isPhoneMatching($phone, $warranty->customer->phone);
             }
 
             if (! $isVerified) {
@@ -421,10 +437,11 @@ class WarrantyController extends Controller
     {
         $user = $request->user();
         $query = WarrantyClaim::with([
-            'warranty.customer',
-            'warranty.deviceModel',
-            'warranty.repairOrder',
-            'reworkOrder',
+            'warranty:id,warranty_code,repair_order_id,customer_id,device_model_id,status,end_date',
+            'warranty.customer:id,name,phone',
+            'warranty.deviceModel:id,name,category',
+            'warranty.repairOrder:id,order_code,serial_number,branch_id',
+            'reworkOrder:id,order_code,status,serial_number',
             'receivedByUser:id,name',
         ])->whereHas('warranty.repairOrder', function ($rq) use ($user) {
             $this->applyOrderTenantAndBranchScope($rq, $user);
@@ -483,7 +500,7 @@ class WarrantyController extends Controller
             ], 'Lấy danh sách yêu cầu bảo hành thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $claims = $query->latest('id')->paginate($perPage);
 
         return $this->success($claims, 'Lấy danh sách yêu cầu bảo hành thành công.');

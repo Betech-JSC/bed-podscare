@@ -11,6 +11,7 @@ import {
 } from '@podscare/ui';
 import { inventoryService } from '@podscare/api-client';
 import { useQuery } from '@tanstack/react-query';
+import { useDebounce } from '../../hooks/useDebounce';
 import { CreatePartTransactionModal } from './CreatePartTransactionModal';
 import {
   DEFAULT_ISSUE_PARTS_PRESETS,
@@ -61,6 +62,7 @@ export const StockTab: React.FC<StockTabProps> = ({
   onRefreshAll,
 }) => {
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>(String(branchId || '1'));
   const [selectedShelf, setSelectedShelf] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -69,6 +71,7 @@ export const StockTab: React.FC<StockTabProps> = ({
   const [perPage, setPerPage] = useState<number | 'all'>(15);
   const [transactionModalOpen, setTransactionModalOpen] = useState(false);
   const [presetCategoryFilter, setPresetCategoryFilter] = useState<string>('all');
+  const [bomExpanded, setBomExpanded] = useState<boolean>(false);
 
   // Sync warehouse filter when context branchId changes or for non-admin
   React.useEffect(() => {
@@ -98,13 +101,13 @@ export const StockTab: React.FC<StockTabProps> = ({
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['inventory-parts', selectedWarehouse, selectedCategory, onlyLowStock, search, page, perPage],
+    queryKey: ['inventory-parts', selectedWarehouse, selectedCategory, onlyLowStock, debouncedSearch, page, perPage],
     queryFn: async () => {
       const res = await inventoryService.getParts({
         branch_id: selectedWarehouse && selectedWarehouse !== 'all' ? Number(selectedWarehouse) : undefined, // branch_id: selectedWarehouse ? Number(selectedWarehouse) : undefined
         category: selectedCategory || undefined,
         low_stock: onlyLowStock ? true : undefined,
-        q: search.trim() || undefined,
+        q: debouncedSearch.trim() || undefined,
         page: perPage === 'all' ? 1 : page,
         per_page: perPage,
         all: perPage === 'all' ? true : undefined,
@@ -229,16 +232,18 @@ export const StockTab: React.FC<StockTabProps> = ({
       : branches.find((b) => String(b.id) === selectedWarehouse)?.name || branch;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Sub-header & Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-bold text-[#87958e] uppercase tracking-wider">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-[#87958e] uppercase tracking-wider">
           <span>TỒN KHO LINH KIỆN</span>
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#176b58]" />
-          <span className="text-[#176b58] font-bold">{currentWarehouseName}</span>
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#176b58] shrink-0" />
+          <span className="text-[#176b58] font-bold whitespace-nowrap shrink-0">
+            {currentWarehouseName}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -264,40 +269,40 @@ export const StockTab: React.FC<StockTabProps> = ({
       </div>
 
       {/* KPI Cards */}
-      <div className={`grid grid-cols-2 ${role === 'admin' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
-        <div className="bg-white p-3.5 rounded-[9px] border border-[#e5ece8] shadow-xs">
-          <span className="text-xs text-[#758780] font-semibold block uppercase tracking-wider">
+      <div className={`grid grid-cols-2 ${role === 'admin' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2.5 sm:gap-3`}>
+        <div className="bg-white p-3 rounded-[9px] border border-[#e5ece8] shadow-card">
+          <span className="text-[11px] text-[#758780] font-semibold block uppercase tracking-wider">
             MÃ LINH KIỆN
           </span>
-          <b className="font-heading text-2xl text-[#1c302b] block mt-1">
+          <b className="font-heading text-xl sm:text-2xl text-[#1c302b] block mt-0.5 tabular-nums whitespace-nowrap">
             {stats.skuCount} <small className="text-xs font-normal text-[#86968f]">SKU</small>
           </b>
-          <span className="text-xs text-[#28805e]">Trong phạm vi kho</span>
+          <span className="text-[11px] text-[#28805e]">Trong phạm vi kho</span>
         </div>
 
-        <div className="bg-white p-3.5 rounded-[9px] border border-[#e5ece8] shadow-xs">
-          <span className="text-xs text-[#758780] font-semibold block uppercase tracking-wider">
+        <div className="bg-white p-3 rounded-[9px] border border-[#e5ece8] shadow-card">
+          <span className="text-[11px] text-[#758780] font-semibold block uppercase tracking-wider">
             TỔNG SỐ LƯỢNG TỒN
           </span>
-          <b className="font-heading text-2xl text-[#176b58] block mt-1">
+          <b className="font-heading text-xl sm:text-2xl text-[#176b58] block mt-0.5 tabular-nums whitespace-nowrap">
             {stats.totalItems} <small className="text-xs font-normal text-[#86968f]">cái</small>
           </b>
-          <span className="text-xs text-[#556960]">Đang sẵn sàng cấp phát</span>
+          <span className="text-[11px] text-[#556960]">Đang sẵn sàng cấp phát</span>
         </div>
 
-        <div className="bg-white p-3.5 rounded-[9px] border border-[#e5ece8] shadow-xs">
-          <span className="text-xs text-[#758780] font-semibold block uppercase tracking-wider">
+        <div className="bg-white p-3 rounded-[9px] border border-[#e5ece8] shadow-card">
+          <span className="text-[11px] text-[#758780] font-semibold block uppercase tracking-wider">
             CẢNH BÁO SẮP HẾT
           </span>
           <b
-            className={`font-heading text-2xl block mt-1 ${
+            className={`font-heading text-xl sm:text-2xl block mt-0.5 tabular-nums whitespace-nowrap ${
               stats.lowStockCount > 0 ? 'text-[#bc5b52]' : 'text-[#28805e]'
             }`}
           >
             {stats.lowStockCount} <small className="text-xs font-normal text-[#86968f]">mã</small>
           </b>
           <span
-            className={`text-xs font-semibold ${
+            className={`text-[11px] font-semibold ${
               stats.lowStockCount > 0 ? 'text-[#bc5b52]' : 'text-[#28805e]'
             }`}
           >
@@ -305,26 +310,26 @@ export const StockTab: React.FC<StockTabProps> = ({
           </span>
         </div>
 
-        {/* COGS Valuation for Admin */}
+        {/* Inventory Cost Valuation for Admin */}
         {role === 'admin' && (
-          <div className="bg-white p-3.5 rounded-[9px] border border-[#e5ece8] shadow-xs">
-            <span className="text-xs text-[#758780] font-semibold block uppercase tracking-wider">
+          <div className="bg-white p-3 rounded-[9px] border border-[#e5ece8] shadow-card min-w-0">
+            <span className="text-[11px] text-[#758780] font-semibold block uppercase tracking-wider">
               TỔNG GIÁ TRỊ VỐN KHO
             </span>
-            <b className="font-heading text-xl text-[#176b58] block mt-1 truncate">
+            <b className="font-heading text-lg sm:text-xl text-[#176b58] block mt-0.5 truncate tabular-nums">
               {stats.totalCostValue}
             </b>
-            <span className="text-xs text-[#81918a]">Định giá vốn COGS (MAC)</span>
+            <span className="text-[11px] text-[#81918a]">Giá vốn bình quân</span>
           </div>
         )}
       </div>
 
       {/* Filters Bar & Table */}
-      <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#f0f3f1]">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
+      <div className="bg-white rounded-[10px] border border-[#e5ece8] p-3.5 sm:p-4 shadow-card space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-2.5 pb-3 border-b border-[#f0f3f1]">
+          <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2 lg:flex-1 lg:min-w-0">
             {/* Search */}
-            <div className="relative flex-1 min-w-[200px] max-w-[280px]">
+            <div className="relative w-full lg:flex-1 lg:min-w-[180px] lg:max-w-[260px]">
               <input
                 type="text"
                 value={search}
@@ -333,78 +338,81 @@ export const StockTab: React.FC<StockTabProps> = ({
                   setPage(1);
                 }}
                 placeholder="Tìm mã SKU, tên, vị trí..."
-                className="w-full h-9 pl-3 pr-3 border border-[#e4eae6] rounded-[8px] text-xs text-[#2b3a32] bg-white outline-none focus:border-[#75a994] focus:ring-2 focus:ring-[#176b58]/10 transition-all placeholder:text-[#9aa59f]"
+                className="w-full h-9 py-0 px-3 box-border border border-[#e4eae6] rounded-[8px] text-xs leading-none text-[#2b3a32] bg-white outline-none focus:border-[#75a994] focus:ring-2 focus:ring-[#176b58]/10 transition-all placeholder:text-[#9aa59f]"
               />
             </div>
 
-            {/* Warehouse Selector */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-[#7c8b84] font-medium hidden sm:inline">Kho:</span>
-              {role === 'admin' ? (
+            {/* Warehouse, Shelf & Category Selectors */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-center gap-2 w-full lg:w-auto">
+              {/* Warehouse Selector */}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs text-[#7c8b84] font-medium hidden lg:inline whitespace-nowrap">Kho:</span>
+                {role === 'admin' ? (
+                  <select
+                    value={selectedWarehouse}
+                    onChange={(e) => handleWarehouseFilterChange(e.target.value)}
+                    className="w-full lg:w-auto h-9 py-0 px-2.5 box-border border border-[#d6dfda] rounded-[8px] text-xs leading-9 text-[#1c302b] bg-[#f9fbf9] font-medium outline-none focus:border-[#75a994] cursor-pointer"
+                  >
+                    <option value="all">Tất cả chi nhánh / kho</option>
+                    {branches
+                      .filter((b) => b.id !== 'all')
+                      .map((b) => (
+                        <option key={b.id} value={String(b.id)}>
+                          {b.name} ({b.code})
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <div className="w-full lg:w-auto h-9 border border-[#d6dfda] rounded-[8px] px-2.5 text-xs text-[#176b58] bg-[#eaf4ef] font-semibold flex items-center gap-1.5 cursor-default select-none pointer-events-none">
+                    <Icon name="building" size={14} className="text-[#176b58] shrink-0" />
+                    <span className="truncate">{branch}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Shelf Location Filter */}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs text-[#7c8b84] font-medium hidden lg:inline whitespace-nowrap">Kệ:</span>
                 <select
-                  value={selectedWarehouse}
-                  onChange={(e) => handleWarehouseFilterChange(e.target.value)}
-                  className="h-9 border border-[#d6dfda] rounded-[8px] px-2.5 text-xs text-[#1c302b] bg-[#f9fbf9] font-medium outline-none focus:border-[#75a994] cursor-pointer"
+                  value={selectedShelf}
+                  onChange={(e) => {
+                    setSelectedShelf(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full lg:w-auto h-9 py-0 px-2.5 box-border border border-[#e4eae6] rounded-[8px] text-xs leading-9 text-[#4c5c54] bg-white outline-none focus:border-[#75a994] cursor-pointer"
                 >
-                  <option value="all">Tất cả chi nhánh / kho</option>
-                  {branches
-                    .filter((b) => b.id !== 'all')
-                    .map((b) => (
-                      <option key={b.id} value={String(b.id)}>
-                        {b.name} ({b.code})
-                      </option>
-                    ))}
+                  <option value="">Tất cả vị trí kệ</option>
+                  {availableShelves.map((sh) => (
+                    <option key={sh} value={sh}>
+                      {sh}
+                    </option>
+                  ))}
                 </select>
-              ) : (
-                <div className="h-9 border border-[#d6dfda] rounded-[8px] px-2.5 text-xs text-[#176b58] bg-[#eaf4ef] font-semibold flex items-center gap-1.5 cursor-default select-none pointer-events-none">
-                  <Icon name="building" size={14} className="text-[#176b58]" />
-                  <span>{branch}</span>
-                </div>
-              )}
-            </div>
+              </div>
 
-            {/* Shelf Location Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-[#7c8b84] font-medium hidden sm:inline">Kệ:</span>
-              <select
-                value={selectedShelf}
-                onChange={(e) => {
-                  setSelectedShelf(e.target.value);
-                  setPage(1);
-                }}
-                className="h-9 border border-[#e4eae6] rounded-[8px] px-2.5 text-xs text-[#4c5c54] bg-white outline-none focus:border-[#75a994] cursor-pointer"
-              >
-                <option value="">Tất cả vị trí kệ</option>
-                {availableShelves.map((sh) => (
-                  <option key={sh} value={sh}>
-                    {sh}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Category Filter */}
-            <div className="flex items-center gap-1.5">
-              <select
-                value={selectedCategory}
-                onChange={(e) => {
-                  setSelectedCategory(e.target.value);
-                  setPage(1);
-                }}
-                className="h-9 border border-[#e4eae6] rounded-[8px] px-2.5 text-xs text-[#4c5c54] bg-white outline-none focus:border-[#75a994] cursor-pointer"
-              >
-                <option value="">Tất cả danh mục</option>
-                {categoriesList.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+              {/* Category Filter */}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => {
+                    setSelectedCategory(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full lg:w-auto h-9 py-0 px-2.5 box-border border border-[#e4eae6] rounded-[8px] text-xs leading-9 text-[#4c5c54] bg-white outline-none focus:border-[#75a994] cursor-pointer"
+                >
+                  <option value="">Tất cả danh mục</option>
+                  {categoriesList.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
           {/* Low stock toggle */}
-          <label className="flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-[8px] bg-[#f7f9f7] hover:bg-[#eff4f1] transition-colors border border-[#e2eae5]">
+          <label className="flex items-center gap-2 cursor-pointer select-none h-9 px-3 py-0 box-border rounded-[8px] bg-[#f7f9f7] hover:bg-[#eff4f1] transition-colors border border-[#e2eae5] whitespace-nowrap w-full lg:w-auto shrink-0">
             <input
               type="checkbox"
               checked={onlyLowStock}
@@ -412,17 +420,17 @@ export const StockTab: React.FC<StockTabProps> = ({
                 setOnlyLowStock(e.target.checked);
                 setPage(1);
               }}
-              className="w-4 h-4 rounded text-[#176b58] accent-[#176b58] cursor-pointer"
+              className="w-4 h-4 rounded text-[#176b58] accent-[#176b58] cursor-pointer shrink-0"
             />
             <span className="text-xs font-semibold text-[#bc5b52]">Chỉ xem mã sắp hết hàng</span>
           </label>
         </div>
 
-        {/* Table / Skeleton / Empty State */}
+        {/* Table (Desktop) + Card View (Mobile) / Skeleton / Empty State */}
         {isError ? (
           <ErrorFallback onRetry={() => refetch()} />
         ) : isLoading ? (
-          <TableSkeleton rows={6} cols={8} />
+          <TableSkeleton rows={6} cols={7} />
         ) : filtered.length === 0 ? (
           <EmptyState
             title="Không tìm thấy linh kiện nào phù hợp"
@@ -431,78 +439,177 @@ export const StockTab: React.FC<StockTabProps> = ({
             onAction={() => setTransactionModalOpen(true)}
           />
         ) : (
-          <div className="overflow-x-auto -mx-4 sm:mx-0">
-            <table className="w-full text-left border-collapse min-w-[760px]">
-              <thead>
-                <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-xs font-bold text-[#8fa096] uppercase tracking-wider h-9">
-                  <th className="px-3">Mã SKU</th>
-                  <th className="px-3">Tên linh kiện</th>
-                  <th className="px-3">Danh mục</th>
-                  <th className="px-3">Kho chi nhánh</th>
-                  <th className="px-3">Vị trí lưu trữ</th>
-                  <th className="px-3">Tồn kho</th>
-                  <th className="px-3">Định mức Min</th>
-                  {role === 'admin' && <th className="px-3">Giá vốn (MAC)</th>}
-                  <th className="px-3">Giá bán lẻ</th>
-                  <th className="px-3 text-right">Trạng thái tồn</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f1f3f2] text-sm">
-                {filtered.map((item) => {
-                  const isLow = item.stock <= item.min;
-                  return (
-                    <tr
-                      key={`${item.branchId}-${item.sku}`}
-                      className="h-12 hover:bg-[#fafcfa] transition-colors"
-                    >
-                      <td className="px-3 font-mono font-bold text-[#176b58]">{item.sku}</td>
-                      <td className="px-3 font-medium text-[#1c302b]">
-                        <span>{item.name}</span>
-                      </td>
-                      <td className="px-3">
-                        <span className="px-2 py-0.5 rounded-[6px] bg-[#f2f5f3] text-[#556960] text-xs font-medium">
-                          {item.category}
-                        </span>
-                      </td>
-                      <td className="px-3">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-[#2d4239]">
-                          <span className="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-[#e8f2ec] text-[#176b58]">
-                            {item.branchCode}
+          <>
+            {/* Desktop Table (zero horizontal overflow at 1280x800 & 1440x900) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-[11px] font-bold text-[#8fa096] uppercase tracking-wider h-9 whitespace-nowrap">
+                    <th className="px-2.5">Mã SKU / Nhóm</th>
+                    <th className="px-2.5">Tên linh kiện</th>
+                    <th className="px-2.5">Kho &amp; Vị trí</th>
+                    <th className="px-2.5 text-right">Tồn / Tối thiểu</th>
+                    {role === 'admin' && <th className="px-3">Giá vốn (MAC)</th>}
+                    <th className="px-2.5 text-right">Giá bán lẻ</th>
+                    <th className="px-2.5 text-right">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f1f3f2] text-sm">
+                  {filtered.map((item) => {
+                    const isLow = item.stock <= item.min;
+                    return (
+                      <tr
+                        key={`${item.branchId}-${item.sku}`}
+                        className="hover:bg-[#fafcfa] transition-colors"
+                      >
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          <div className="font-mono font-bold text-xs text-[#176b58]">
+                            {item.sku}
+                          </div>
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-[#f2f5f3] text-[#556960] text-[10px] font-medium">
+                            {item.category}
                           </span>
-                          <span className="text-xs truncate max-w-[140px]">{item.branchName}</span>
-                        </span>
-                      </td>
-                      <td className="px-3 text-[#586961] font-mono text-xs">{item.location}</td>
-                      <td className="px-3">
-                        <b className={`font-mono text-sm ${isLow ? 'text-[#bc5b52]' : 'text-[#1c302b]'}`}>
-                          {item.stock}
-                        </b>{' '}
-                        <small className="text-[#8b9991]">cái</small>
-                      </td>
-                      <td className="px-3 font-mono text-[#829289] text-xs">{item.min} cái</td>
-                      {role === 'admin' && (
-                        <td className="px-3 font-semibold text-[#176b58] font-mono">
-                          {item.costPriceFormatted ?? '—'}
                         </td>
-                      )}
-                      <td className="px-3 font-semibold text-[#485951] font-mono">{item.price}</td>
-                      <td className="px-3 text-right">
-                        {isLow ? (
-                          <span className="inline-block px-2 py-0.5 rounded-[10px] text-xs font-bold bg-[#fbefed] text-[#bc5b52] border border-[#f5d5d0]">
-                            Cần nhập kho
-                          </span>
-                        ) : (
-                          <span className="inline-block px-2 py-0.5 rounded-[10px] text-xs font-bold bg-[#eaf4ef] text-[#28805e]">
-                            Đủ tồn kho
-                          </span>
+                        <td className="px-2.5 py-2.5 font-medium text-[#1c302b] text-[13px] leading-snug">
+                          {item.name}
+                        </td>
+                        <td className="px-2.5 py-2.5">
+                          <div className="inline-flex items-center gap-1.5 font-medium text-[#2d4239]">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#e8f2ec] text-[#176b58] shrink-0">
+                              {item.branchCode}
+                            </span>
+                            <span className="text-xs truncate max-w-[120px]">{item.branchName}</span>
+                          </div>
+                          <div className="text-[11px] text-[#6e7f77] font-mono mt-0.5 whitespace-nowrap">
+                            {item.location}
+                          </div>
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right whitespace-nowrap tabular-nums">
+                          <div>
+                            <b className={`font-mono text-sm ${isLow ? 'text-[#bc5b52]' : 'text-[#1c302b]'}`}>
+                              {item.stock}
+                            </b>{' '}
+                            <small className="text-xs text-[#8b9991]">cái</small>
+                          </div>
+                          <div className="text-[11px] font-mono text-[#829289]">
+                            Tối thiểu: {item.min}
+                          </div>
+                        </td>
+                        {role === 'admin' && (
+                          <td className="px-3 py-2.5 font-semibold text-[#176b58] font-mono text-xs whitespace-nowrap tabular-nums">
+                            {item.costPriceFormatted ?? '—'}
+                          </td>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <td className="px-2.5 py-2.5 text-right font-semibold text-[#485951] font-mono text-xs whitespace-nowrap tabular-nums">
+                          {item.price}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
+                          {isLow ? (
+                            <span className="inline-block px-2 py-0.5 rounded-[10px] text-xs font-bold bg-[#fbefed] text-[#bc5b52] border border-[#f5d5d0]">
+                              Cần nhập kho
+                            </span>
+                          ) : (
+                            <span className="inline-block px-2 py-0.5 rounded-[10px] text-xs font-bold bg-[#eaf4ef] text-[#28805e]">
+                              Đủ tồn kho
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Card View (390px 1-hand friendly, zero horizontal overflow) */}
+            <div className="md:hidden space-y-2.5">
+              {filtered.map((item) => {
+                const isLow = item.stock <= item.min;
+                return (
+                  <div
+                    key={`m-${item.branchId}-${item.sku}`}
+                    className="rounded-[10px] border border-[#e5ece8] bg-[#fcfdfc] p-3 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-bold text-[#176b58]">
+                            {item.sku}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-[#f2f5f3] text-[#556960] text-[10px] font-medium">
+                            {item.category}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-sm text-[#1c302b] mt-1 leading-snug">
+                          {item.name}
+                        </div>
+                      </div>
+                      {isLow ? (
+                        <span className="shrink-0 px-2 py-0.5 rounded-[10px] text-[11px] font-bold bg-[#fbefed] text-[#bc5b52] border border-[#f5d5d0] whitespace-nowrap">
+                          Cần nhập kho
+                        </span>
+                      ) : (
+                        <span className="shrink-0 px-2 py-0.5 rounded-[10px] text-[11px] font-bold bg-[#eaf4ef] text-[#28805e] whitespace-nowrap">
+                          Đủ tồn kho
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#586961]">
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#e8f2ec] text-[#176b58]">
+                        {item.branchCode}
+                      </span>
+                      <span className="truncate">{item.branchName}</span>
+                      <span className="text-[#a0afa7]">·</span>
+                      <span className="font-mono text-[11px]">{item.location}</span>
+                    </div>
+
+                    <div
+                      className={`grid ${
+                        role === 'admin' ? 'grid-cols-3' : 'grid-cols-2'
+                      } gap-2 pt-2 border-t border-[#edf2ef] text-xs`}
+                    >
+                      <div>
+                        <span className="text-[10px] text-[#758780] uppercase font-semibold block">
+                          Tồn kho
+                        </span>
+                        <span
+                          className={`font-mono font-bold tabular-nums whitespace-nowrap ${
+                            isLow ? 'text-[#bc5b52]' : 'text-[#1c302b]'
+                          }`}
+                        >
+                          {item.stock} cái
+                        </span>
+                        <span className="text-[10px] text-[#829289] block tabular-nums">
+                          Tối thiểu {item.min}
+                        </span>
+                      </div>
+
+                      {role === 'admin' && (
+                        <div>
+                          <span className="text-[10px] text-[#758780] uppercase font-semibold block">
+                            Giá vốn bình quân
+                          </span>
+                          <span className="font-mono font-semibold text-[#176b58] tabular-nums whitespace-nowrap">
+                            {item.costPriceFormatted ?? '—'}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className={role === 'admin' ? 'text-right' : 'text-right'}>
+                        <span className="text-[10px] text-[#758780] uppercase font-semibold block">
+                          Giá bán lẻ
+                        </span>
+                        <span className="font-mono font-semibold text-[#485951] tabular-nums whitespace-nowrap">
+                          {item.price}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
 
         <PaginationBar
@@ -520,147 +627,234 @@ export const StockTab: React.FC<StockTabProps> = ({
         />
       </div>
 
-      {/* Bảng Định mức Lỗi Sửa Chữa ↔ Linh Kiện Kho (Tự động trừ khi tạo đơn) */}
+      {/* Bảng Định mức Lỗi Sửa Chữa ↔ Linh Kiện Kho (Accordion thu gọn mặc định) */}
       <div
         data-testid="inventory-issue-parts-mapping-panel"
-        className="bg-white rounded-[10px] border border-[#cde2d6] p-4 sm:p-5 shadow-xs space-y-4"
+        className="bg-white rounded-[10px] border border-[#cde2d6] px-4 py-3 sm:px-5 sm:py-3.5 shadow-card"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#eaf1ed]">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="px-2 py-0.5 rounded bg-[#176b58] text-white text-[10px] font-bold uppercase tracking-wider">
+        <button
+          type="button"
+          data-testid="inventory-bom-accordion-toggle"
+          aria-expanded={bomExpanded}
+          onClick={() => setBomExpanded((prev) => !prev)}
+          className="w-full flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-[#176b58] text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">
                 BOM ĐỊNH MỨC TRỪ KHO
               </span>
-              <span className="text-xs font-bold text-[#176b58]">
-                {DEFAULT_ISSUE_PARTS_PRESETS.length} nhóm lỗi chuẩn · {ALL_COMMON_ISSUE_CATALOG.length} mã lỗi
-              </span>
+              <h3 className="font-heading font-bold text-sm sm:text-base text-[#1c302b] m-0">
+                Định mức Lỗi Sửa Chữa ↔ Linh Kiện Kho (Tự động trừ khi tạo đơn)
+              </h3>
             </div>
-            <h3 className="font-heading font-bold text-base text-[#1c302b] m-0">
-              Định mức Lỗi Sửa Chữa ↔ Linh Kiện Kho (Tự động trừ khi tạo đơn)
-            </h3>
-            <p className="text-xs text-[#6e7f77] mt-0.5 mb-0">
-              Mỗi lỗi khách báo khi tạo đơn sửa chữa sẽ tự động gắn liền với mã SKU linh kiện tương ứng và trừ trực tiếp khỏi tồn kho chi nhánh.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['all', 'AirPods', 'Apple Watch', 'Apple Pencil'] as const).map((cat) => {
-              const active = presetCategoryFilter === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  data-testid={`issue-parts-preset-filter-${cat.toLowerCase().replace(/\s+/g, '-')}`}
-                  onClick={() => setPresetCategoryFilter(cat)}
-                  className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer border ${
-                    active
-                      ? 'bg-[#176b58] text-white border-[#176b58]'
-                      : 'bg-[#f7faf8] text-[#4c5c54] border-[#dce6e0] hover:bg-[#eaf4ef]'
-                  }`}
-                >
-                  {cat === 'all' ? 'Tất cả thiết bị' : cat}
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-semibold text-[#176b58] bg-[#eaf4ef] border border-[#cde2d6] px-2 py-0.5 rounded-[6px] tabular-nums whitespace-nowrap">
+              {DEFAULT_ISSUE_PARTS_PRESETS.length} nhóm lỗi · {ALL_COMMON_ISSUE_CATALOG.length} mã lỗi
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#4c5c54] whitespace-nowrap">
+              <span>{bomExpanded ? 'Thu gọn' : 'Xem định mức'}</span>
+              <Icon
+                name="chevronDown"
+                size={15}
+                className={`transition-transform duration-150 ${bomExpanded ? 'rotate-180' : ''}`}
+              />
+            </span>
           </div>
-        </div>
+        </button>
 
-        <div className="overflow-x-auto -mx-4 sm:mx-0">
-          <table className="w-full text-left border-collapse min-w-[740px]">
-            <thead>
-              <tr className="border-y border-[#f0f3f1] bg-[#f8fbf9] text-xs font-bold text-[#6e7f77] uppercase tracking-wider h-9">
-                <th className="px-3">Thiết bị</th>
-                <th className="px-3">Lỗi sửa chữa phổ biến</th>
-                <th className="px-3">Linh kiện Kho gắn liền (Mã SKU &amp; Tên)</th>
-                <th className="px-3 text-center">Định mức trừ / đơn</th>
-                <th className="px-3 text-right">Tồn kho hiện tại</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#f1f3f2] text-sm">
+        {bomExpanded && (
+          <div className="mt-3.5 pt-3.5 border-t border-[#eaf1ed] space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <p className="text-xs text-[#6e7f77] m-0">
+                Mỗi lỗi khách báo khi tạo đơn sửa chữa sẽ tự động gắn mã SKU linh kiện tương ứng và trừ trực tiếp khỏi tồn kho chi nhánh.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all', 'AirPods', 'Apple Watch', 'Apple Pencil'] as const).map((cat) => {
+                  const active = presetCategoryFilter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      data-testid={`issue-parts-preset-filter-${cat.toLowerCase().replace(/\s+/g, '-')}`}
+                      onClick={() => setPresetCategoryFilter(cat)}
+                      className={`px-2.5 py-1 rounded-[7px] text-xs font-bold transition-all cursor-pointer border whitespace-nowrap ${
+                        active
+                          ? 'bg-[#176b58] text-white border-[#176b58]'
+                          : 'bg-[#f7faf8] text-[#4c5c54] border-[#dce6e0] hover:bg-[#eaf4ef]'
+                      }`}
+                    >
+                      {cat === 'all' ? 'Tất cả thiết bị' : cat}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Desktop BOM table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-y border-[#f0f3f1] bg-[#f8fbf9] text-[11px] font-bold text-[#6e7f77] uppercase tracking-wider h-9 whitespace-nowrap">
+                    <th className="px-2.5">Thiết bị</th>
+                    <th className="px-2.5">Lỗi sửa chữa phổ biến</th>
+                    <th className="px-2.5">Linh kiện kho gắn liền</th>
+                    <th className="px-2.5 text-center">Định mức trừ</th>
+                    <th className="px-2.5 text-right">Tồn hiện tại</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f1f3f2] text-sm">
+                  {DEFAULT_ISSUE_PARTS_PRESETS.filter(
+                    (p) => presetCategoryFilter === 'all' || p.category === presetCategoryFilter
+                  ).map((preset) => (
+                    <tr key={preset.id} className="hover:bg-[#fafcfa] transition-colors">
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-[6px] bg-[#eaf4ef] text-[#176b58] text-xs font-bold border border-[#cde2d6]">
+                          {preset.category}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-2.5 font-semibold text-xs text-[#1c302b]">
+                        {preset.issue_label}
+                      </td>
+                      <td className="px-2.5 py-2.5">
+                        <div className="flex flex-wrap gap-1">
+                          {preset.linked_parts.map((pt) => (
+                            <span
+                              key={`${preset.id}-${pt.part_sku}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#f4faf7] border border-[#c6e0d2] text-xs font-medium text-[#1c302b]"
+                            >
+                              <span className="font-mono font-bold text-[#176b58]">{pt.part_sku}</span>
+                              <span>· {pt.part_name}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-2.5 py-2.5 text-center whitespace-nowrap tabular-nums">
+                        <div className="flex flex-wrap justify-center gap-1">
+                          {preset.linked_parts.map((pt) => (
+                            <span
+                              key={`${preset.id}-qty-${pt.part_sku}`}
+                              className="inline-block font-mono text-xs font-bold text-[#bc5b52] bg-[#fbefed] border border-[#f5d5d0] px-1.5 py-0.5 rounded"
+                            >
+                              -{pt.quantity} {pt.unit}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap tabular-nums">
+                        <div className="flex flex-col items-end gap-0.5">
+                          {preset.linked_parts.map((pt) => {
+                            const matchedStock = allParts.find(
+                              (item) => item.sku.toUpperCase() === pt.part_sku.toUpperCase()
+                            );
+                            const stockVal = matchedStock ? matchedStock.stock : undefined;
+                            const isLow =
+                              matchedStock !== undefined && matchedStock.stock <= matchedStock.min;
+                            return (
+                              <span
+                                key={`${preset.id}-stock-${pt.part_sku}`}
+                                className={`inline-flex items-center gap-1 text-xs font-mono font-bold ${
+                                  stockVal === undefined
+                                    ? 'text-[#556960]'
+                                    : isLow
+                                    ? 'text-[#bc5b52]'
+                                    : 'text-[#28805e]'
+                                }`}
+                              >
+                                <span>{pt.part_sku}:</span>
+                                <span>
+                                  {stockVal !== undefined ? `${stockVal} cái` : 'Sẵn sàng'}
+                                </span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile BOM cards */}
+            <div className="md:hidden space-y-2.5">
               {DEFAULT_ISSUE_PARTS_PRESETS.filter(
                 (p) => presetCategoryFilter === 'all' || p.category === presetCategoryFilter
               ).map((preset) => (
-                <tr key={preset.id} className="hover:bg-[#fafcfa] transition-colors">
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    <span className="px-2.5 py-1 rounded-[6px] bg-[#eaf4ef] text-[#176b58] text-xs font-bold border border-[#cde2d6]">
+                <div
+                  key={`m-${preset.id}`}
+                  className="rounded-[9px] border border-[#e5ece8] bg-[#fafcfa] p-3 space-y-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded bg-[#eaf4ef] text-[#176b58] text-[11px] font-bold border border-[#cde2d6]">
                       {preset.category}
                     </span>
-                  </td>
-                  <td className="px-3 py-3 font-semibold text-[#1c302b]">
-                    {preset.issue_label}
-                  </td>
-                  <td className="px-3 py-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {preset.linked_parts.map((pt) => (
-                        <span
-                          key={`${preset.id}-${pt.part_sku}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#f4faf7] border border-[#c6e0d2] text-xs font-semibold text-[#1c302b]"
+                    <span className="font-semibold text-[#1c302b] text-right">
+                      {preset.issue_label}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 pt-1.5 border-t border-[#e8f0ec]">
+                    {preset.linked_parts.map((pt) => {
+                      const matchedStock = allParts.find(
+                        (item) => item.sku.toUpperCase() === pt.part_sku.toUpperCase()
+                      );
+                      const stockVal = matchedStock ? matchedStock.stock : undefined;
+                      const isLow =
+                        matchedStock !== undefined && matchedStock.stock <= matchedStock.min;
+                      return (
+                        <div
+                          key={`m-${preset.id}-${pt.part_sku}`}
+                          className="flex items-center justify-between gap-2 bg-white rounded-[6px] px-2.5 py-1.5 border border-[#e5ece8]"
                         >
-                          <span className="font-mono font-bold text-[#176b58]">{pt.part_sku}</span>
-                          <span>· {pt.part_name}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-3 py-3 text-center whitespace-nowrap">
-                    {preset.linked_parts.map((pt) => (
-                      <span
-                        key={`${preset.id}-qty-${pt.part_sku}`}
-                        className="inline-block font-mono text-xs font-bold text-[#bc5b52] bg-[#fbefed] border border-[#f5d5d0] px-2 py-0.5 rounded mx-0.5"
-                      >
-                        -{pt.quantity} {pt.unit}
-                      </span>
-                    ))}
-                  </td>
-                  <td className="px-3 py-3 text-right whitespace-nowrap">
-                    <div className="flex flex-col items-end gap-1">
-                      {preset.linked_parts.map((pt) => {
-                        const matchedStock = allParts.find(
-                          (item) => item.sku.toUpperCase() === pt.part_sku.toUpperCase()
-                        );
-                        const stockVal = matchedStock ? matchedStock.stock : undefined;
-                        const isLow =
-                          matchedStock !== undefined && matchedStock.stock <= matchedStock.min;
-                        return (
-                          <span
-                            key={`${preset.id}-stock-${pt.part_sku}`}
-                            className={`inline-flex items-center gap-1 text-xs font-mono font-bold ${
-                              stockVal === undefined
-                                ? 'text-[#556960]'
-                                : isLow
-                                ? 'text-[#bc5b52]'
-                                : 'text-[#28805e]'
-                            }`}
-                          >
-                            <span>{pt.part_sku}:</span>
-                            <span>
-                              {stockVal !== undefined ? `${stockVal} cái` : 'Sẵn sàng trong kho'}
+                          <div className="min-w-0">
+                            <span className="font-mono font-bold text-[#176b58]">{pt.part_sku}</span>
+                            <div className="text-[11px] text-[#556960] truncate">{pt.part_name}</div>
+                          </div>
+                          <div className="text-right shrink-0 tabular-nums">
+                            <span className="font-mono font-bold text-[#bc5b52] block">
+                              -{pt.quantity} {pt.unit}
                             </span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </td>
-                </tr>
+                            <span
+                              className={`font-mono text-[10px] font-semibold ${
+                                stockVal === undefined
+                                  ? 'text-[#556960]'
+                                  : isLow
+                                  ? 'text-[#bc5b52]'
+                                  : 'text-[#28805e]'
+                              }`}
+                            >
+                              {stockVal !== undefined ? `Tồn: ${stockVal}` : 'Sẵn sàng'}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Transaction Modal */}
-      <CreatePartTransactionModal
-        isOpen={transactionModalOpen}
-        onClose={() => setTransactionModalOpen(false)}
-        onSuccess={() => {
-          refetch();
-          onRefreshAll?.();
-        }}
-        parts={allParts}
-        branchId={selectedWarehouse === 'all' ? 1 : Number(selectedWarehouse) || 1}
-        branchName={currentWarehouseName}
-        role={role}
-      />
+      {transactionModalOpen && (
+        <CreatePartTransactionModal
+          isOpen={transactionModalOpen}
+          onClose={() => setTransactionModalOpen(false)}
+          onSuccess={() => {
+            refetch();
+            onRefreshAll?.();
+          }}
+          parts={allParts}
+          branchId={selectedWarehouse === 'all' ? 1 : Number(selectedWarehouse) || 1}
+          branchName={currentWarehouseName}
+          role={role}
+        />
+      )}
     </div>
   );
 };

@@ -36,6 +36,21 @@ class SepayTransaction extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        $invalidate = static function (SepayTransaction $tx): void {
+            $tenantId = null;
+            if (! empty($tx->saas_invoice_id)) {
+                $resolved = SaasInvoice::whereKey($tx->saas_invoice_id)->value('tenant_id');
+                $tenantId = $resolved !== null ? (int) $resolved : null;
+            }
+            \App\Services\DashboardCacheService::invalidate($tenantId, ['saas', 'platform']);
+        };
+
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(SaasInvoice::class, 'saas_invoice_id');

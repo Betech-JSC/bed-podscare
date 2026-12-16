@@ -14,6 +14,7 @@ import {
   type InventoryTransactionItem,
 } from '@podscare/api-client';
 import { useQuery } from '@tanstack/react-query';
+import { useDebounce } from '../../hooks/useDebounce';
 import { CreatePartTransactionModal, type PartOption } from './CreatePartTransactionModal';
 import type { BranchOption } from './StockTab';
 import {
@@ -55,6 +56,7 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
 }) => {
   const todayStr = useMemo(() => getTodayDateStringInGmt7(), []);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [selectedBranch, setSelectedBranch] = useState<string>(String(branchId || '1'));
   const [selectedType, setSelectedType] = useState<string>('');
   const [dateFilterMode, setDateFilterMode] = useState<'all' | 'today' | 'custom'>('all');
@@ -98,7 +100,7 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
       selectedBranch,
       selectedType,
       effectiveFilterDate,
-      search,
+      debouncedSearch,
       page,
       perPage,
     ],
@@ -108,8 +110,8 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
         transaction_type: selectedType || undefined,
         from_date: effectiveFilterDate || undefined,
         to_date: effectiveFilterDate || undefined,
-        q: search.trim() || undefined,
-        search: search.trim() || undefined,
+        q: debouncedSearch.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         page: perPage === 'all' ? 1 : page,
         per_page: perPage,
         all: perPage === 'all' ? true : undefined,
@@ -183,10 +185,12 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
     <div className="space-y-4">
       {/* Sub-header & Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-bold text-[#87958e] uppercase tracking-wider">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-[#87958e] uppercase tracking-wider">
           <span>THẺ KHO & LỊCH SỬ BIẾN ĐỘNG TOÀN CHUỖI</span>
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#176b58]" />
-          <span className="text-[#176b58] font-bold">{currentWarehouseName}</span>
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#176b58] shrink-0" />
+          <span className="text-[#176b58] font-bold whitespace-nowrap shrink-0">
+            {currentWarehouseName}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -208,9 +212,9 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
                 });
               }
             }}
-            className="text-xs text-[#176b58] border-[#cde2d6] hover:bg-[#eaf4ef] font-bold"
+            className="text-xs text-[#176b58] border-[#cde2d6] hover:bg-[#eaf4ef] font-semibold whitespace-nowrap"
           >
-            {isExportingDailyParts ? 'Đang xuất...' : 'Xuất Excel xuất kho ngày (.xls)'}
+            {isExportingDailyParts ? 'Đang xuất...' : 'Xuất theo bộ lọc (.xls)'}
           </Button>
           <Button
             variant="secondary"
@@ -236,26 +240,27 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
       </div>
 
       {/* Filter Strip */}
-      <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#f0f3f1]">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
-            {/* Search */}
-            <div className="relative flex-1 min-w-[200px] max-w-[280px]">
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Tìm mã SKU, tên linh kiện, mã đơn..."
-                className="w-full h-9 pl-3 pr-3 border border-[#e4eae6] rounded-[8px] text-xs text-[#2b3a32] bg-white outline-none focus:border-[#75a994] focus:ring-2 focus:ring-[#176b58]/10 transition-all placeholder:text-[#9aa59f]"
-              />
-            </div>
+      <div className="bg-white rounded-[10px] border border-[#e5ece8] p-3.5 sm:p-4 shadow-card">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2 pb-3 border-b border-[#f0f3f1]">
+          {/* Search */}
+          <div className="relative w-full lg:flex-1 lg:min-w-[190px] lg:max-w-[260px]">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Tìm mã SKU, tên linh kiện, mã đơn..."
+              className="w-full h-9 py-0 px-3 box-border border border-[#e4eae6] rounded-[8px] text-xs leading-none text-[#2b3a32] bg-white outline-none focus:border-[#75a994] focus:ring-2 focus:ring-[#176b58]/10 transition-all placeholder:text-[#9aa59f]"
+            />
+          </div>
 
+          {/* Warehouse & Transaction Type Selectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-center gap-2 w-full lg:w-auto">
             {/* Warehouse Selector */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-[#7c8b84] font-medium hidden sm:inline">Kho:</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs text-[#7c8b84] font-medium hidden lg:inline whitespace-nowrap">Kho:</span>
               {role === 'admin' ? (
                 <select
                   value={selectedBranch}
@@ -263,7 +268,7 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
                     setSelectedBranch(e.target.value);
                     setPage(1);
                   }}
-                  className="h-9 border border-[#d6dfda] rounded-[8px] px-2.5 text-xs text-[#1c302b] bg-[#f9fbf9] font-medium outline-none focus:border-[#75a994] cursor-pointer"
+                  className="w-full lg:w-auto h-9 py-0 px-2.5 box-border border border-[#d6dfda] rounded-[8px] text-xs leading-9 text-[#1c302b] bg-[#f9fbf9] font-medium outline-none focus:border-[#75a994] cursor-pointer"
                 >
                   <option value="all">Tất cả chi nhánh / kho</option>
                   {branches
@@ -275,23 +280,23 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
                     ))}
                 </select>
               ) : (
-                <div className="h-9 border border-[#d6dfda] rounded-[8px] px-2.5 text-xs text-[#176b58] bg-[#eaf4ef] font-semibold flex items-center gap-1.5 cursor-default select-none pointer-events-none">
-                  <Icon name="building" size={14} className="text-[#176b58]" />
-                  <span>{branch}</span>
+                <div className="w-full lg:w-auto h-9 border border-[#d6dfda] rounded-[8px] px-2.5 text-xs text-[#176b58] bg-[#eaf4ef] font-semibold flex items-center gap-1.5 cursor-default select-none pointer-events-none">
+                  <Icon name="building" size={14} className="text-[#176b58] shrink-0" />
+                  <span className="truncate">{branch}</span>
                 </div>
               )}
             </div>
 
             {/* Transaction Type Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-[#7c8b84] font-medium hidden sm:inline">Loại GD:</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs text-[#7c8b84] font-medium hidden lg:inline whitespace-nowrap">Loại GD:</span>
               <select
                 value={selectedType}
                 onChange={(e) => {
                   setSelectedType(e.target.value);
                   setPage(1);
                 }}
-                className="h-9 border border-[#e4eae6] rounded-[8px] px-2.5 text-xs text-[#4c5c54] bg-white outline-none focus:border-[#75a994] cursor-pointer"
+                className="w-full lg:w-auto h-9 py-0 px-2.5 box-border border border-[#e4eae6] rounded-[8px] text-xs leading-9 text-[#4c5c54] bg-white outline-none focus:border-[#75a994] cursor-pointer"
               >
                 <option value="">Tất cả loại giao dịch</option>
                 <option value="import">Nhập kho (NCC)</option>
@@ -301,171 +306,265 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
                 <option value="adjust_inventory">Điều chỉnh kiểm kê</option>
               </select>
             </div>
+          </div>
 
-            {/* Quick Date Filter (Tất cả / Hôm nay / Chọn ngày) */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-[#7c8b84] font-medium hidden sm:inline">Ngày:</span>
-              <button
-                type="button"
-                data-testid="movements-date-filter-all"
-                onClick={() => {
+          {/* Quick Date Filter (Tất cả / Hôm nay / Chọn ngày) */}
+          <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto">
+            <span className="text-xs text-[#7c8b84] font-medium hidden lg:inline whitespace-nowrap">Ngày:</span>
+            <button
+              type="button"
+              data-testid="movements-date-filter-all"
+              onClick={() => {
+                setDateFilterMode('all');
+                setPage(1);
+              }}
+              className={`h-9 px-2.5 rounded-[8px] text-xs font-semibold transition-all cursor-pointer border whitespace-nowrap ${
+                dateFilterMode === 'all'
+                  ? 'bg-[#176b58] text-white border-[#176b58]'
+                  : 'bg-white text-[#596962] border-[#e4eae6] hover:bg-[#f5f8f6]'
+              }`}
+            >
+              Tất cả
+            </button>
+            <button
+              type="button"
+              data-testid="movements-date-filter-today"
+              onClick={() => {
+                setDateFilterMode('today');
+                setCustomDate(todayStr);
+                onSelectExportDate?.(todayStr);
+                setPage(1);
+              }}
+              className={`h-9 px-2.5 rounded-[8px] text-xs font-semibold transition-all cursor-pointer border whitespace-nowrap ${
+                dateFilterMode === 'today'
+                  ? 'bg-[#176b58] text-white border-[#176b58]'
+                  : 'bg-white text-[#596962] border-[#e4eae6] hover:bg-[#f5f8f6]'
+              }`}
+            >
+              Hôm nay
+            </button>
+            <input
+              type="date"
+              data-testid="movements-date-picker-input"
+              value={customDate}
+              onChange={(e) => {
+                const val = e.target.value;
+                setCustomDate(val);
+                if (val) {
+                  setDateFilterMode('custom');
+                  onSelectExportDate?.(val);
+                } else {
                   setDateFilterMode('all');
-                  setPage(1);
-                }}
-                className={`h-9 px-2.5 rounded-[8px] text-xs font-semibold transition-all cursor-pointer border ${
-                  dateFilterMode === 'all'
-                    ? 'bg-[#176b58] text-white border-[#176b58]'
-                    : 'bg-white text-[#596962] border-[#e4eae6] hover:bg-[#f5f8f6]'
-                }`}
-              >
-                Tất cả
-              </button>
-              <button
-                type="button"
-                data-testid="movements-date-filter-today"
-                onClick={() => {
-                  setDateFilterMode('today');
-                  setCustomDate(todayStr);
-                  onSelectExportDate?.(todayStr);
-                  setPage(1);
-                }}
-                className={`h-9 px-2.5 rounded-[8px] text-xs font-semibold transition-all cursor-pointer border ${
-                  dateFilterMode === 'today'
-                    ? 'bg-[#176b58] text-white border-[#176b58]'
-                    : 'bg-white text-[#596962] border-[#e4eae6] hover:bg-[#f5f8f6]'
-                }`}
-              >
-                Hôm nay
-              </button>
-              <input
-                type="date"
-                data-testid="movements-date-picker-input"
-                value={customDate}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCustomDate(val);
-                  if (val) {
-                    setDateFilterMode('custom');
-                    onSelectExportDate?.(val);
-                  } else {
-                    setDateFilterMode('all');
-                  }
-                  setPage(1);
-                }}
-                className={`h-9 px-2.5 text-xs rounded-[8px] border outline-none cursor-pointer ${
-                  dateFilterMode === 'custom'
-                    ? 'bg-[#eaf4ef] text-[#176b58] font-bold border-[#176b58]'
-                    : 'bg-white text-[#2b3a32] border-[#e4eae6] focus:border-[#75a994]'
-                }`}
-              />
-            </div>
+                }
+                setPage(1);
+              }}
+              className={`flex-1 sm:flex-initial min-w-0 h-9 py-0 px-2.5 box-border text-xs leading-none rounded-[8px] border outline-none cursor-pointer ${
+                dateFilterMode === 'custom'
+                  ? 'bg-[#eaf4ef] text-[#176b58] font-bold border-[#176b58]'
+                  : 'bg-white text-[#2b3a32] border-[#e4eae6] focus:border-[#75a994]'
+              }`}
+            />
           </div>
         </div>
 
-        {/* Table / Skeleton / Empty State */}
+        {/* Table (Desktop) + Card View (Mobile) / Skeleton / Empty State */}
         {isError ? (
           <ErrorFallback onRetry={() => refetch()} />
         ) : isLoading ? (
-          <TableSkeleton rows={6} cols={9} />
+          <TableSkeleton rows={6} cols={7} />
         ) : filtered.length === 0 ? (
           <EmptyState
             title="Chưa có bản ghi biến động kho nào"
-            description="Lịch sử nhập kho, xuất máy sửa chữa và điều chỉnh kiểm kê sẽ được ghi nhận tự động tại đây."
+            description="Lịch sử nhập kho, xuất sửa chữa và điều chỉnh kiểm kê sẽ được ghi nhận tự động tại đây."
             actionLabel="+ Tạo giao dịch kho ngay"
             onAction={() => setTransactionModalOpen(true)}
           />
         ) : (
-          <div className="overflow-x-auto -mx-4 sm:mx-0 mt-3">
-            <table className="w-full text-left border-collapse min-w-[850px]">
-              <thead>
-                <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-xs font-bold text-[#8fa096] uppercase tracking-wider h-9">
-                  <th className="px-3">Thời gian</th>
-                  <th className="px-3">Linh kiện</th>
-                  <th className="px-3">Kho chi nhánh</th>
-                  <th className="px-3">Loại biến động</th>
-                  <th className="px-3 text-center">SL thay đổi</th>
-                  {role === 'admin' && <th className="px-3 text-right">Giá vốn (MAC)</th>}
-                  <th className="px-3">Đơn sửa chữa</th>
-                  <th className="px-3">Nhân sự</th>
-                  <th className="px-3">Ghi chú</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f1f3f2] text-sm">
-                {filtered.map((tx: any) => {
-                  const isExport = tx.transaction_type === 'export_repair' || tx.transaction_type === 'export_damage';
-                  const absQty = Math.abs(Number(tx.quantity) || 0);
-                  const deviceModelObj =
-                    tx.repair_order?.device_model || tx.repair_order?.deviceModel || tx.repairOrder?.deviceModel;
-                  const productLineText =
-                    deviceModelObj?.name ||
-                    tx.part?.category ||
-                    deviceModelObj?.category ||
-                    '';
-                  return (
-                    <tr key={tx.id} className="h-12 hover:bg-[#fafcfa] transition-colors">
-                      <td className="px-3 text-xs text-[#6e7f77] whitespace-nowrap">
-                        {tx.created_at ? new Date(tx.created_at).toLocaleString('vi-VN') : '—'}
-                      </td>
-                      <td className="px-3 font-medium text-[#1c302b]">
-                        <div>{tx.part?.name || `Part #${tx.part_id}`}</div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          {tx.part?.sku && (
-                            <span className="text-[10px] font-mono text-[#176b58] font-bold">
-                              {tx.part.sku}
-                            </span>
-                          )}
-                          {productLineText && (
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#eef2ef] text-[#556960] font-semibold">
-                              {productLineText}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 text-xs text-[#47574f]">
-                        <span className="font-semibold">{tx.branch?.name || '—'}</span>
-                      </td>
-                      <td className="px-3">
-                        {renderTypeBadge(tx.transaction_type)}
-                      </td>
-                      <td className="px-3 text-center font-bold font-mono">
-                        <span
-                          className={
-                            isExport
-                              ? 'text-[#bc5b52]'
-                              : 'text-[#28805e]'
-                          }
-                        >
-                          {isExport ? `-${absQty}` : `+${absQty}`}
-                        </span>
-                      </td>
-                      {role === 'admin' && (
-                        <td className="px-3 text-right font-mono text-xs font-semibold text-[#176b58]">
-                          {tx.unit_cost !== undefined && tx.unit_cost !== null
-                            ? formatMoney(tx.unit_cost)
-                            : '—'}
+          <>
+            {/* Desktop Table (zero horizontal overflow at 1280x800 & 1440x900) */}
+            <div className="hidden md:block overflow-x-auto mt-3">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-[11px] font-bold text-[#8fa096] uppercase tracking-wider h-9 whitespace-nowrap">
+                    <th className="px-2.5">Thời gian</th>
+                    <th className="px-2.5">Linh kiện</th>
+                    <th className="px-2.5">Kho &amp; Nhân sự</th>
+                    <th className="px-2.5">Loại biến động</th>
+                    <th className="px-2.5 text-center">SL</th>
+                    {role === 'admin' && <th className="px-3 text-right">Giá vốn (MAC)</th>}
+                    <th className="px-2.5">Đơn / Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f1f3f2] text-sm">
+                  {filtered.map((tx: any) => {
+                    const isExport = tx.transaction_type === 'export_repair' || tx.transaction_type === 'export_damage';
+                    const absQty = Math.abs(Number(tx.quantity) || 0);
+                    const qtyDisplay = absQty === 0 ? '0' : isExport ? `-${absQty}` : `+${absQty}`;
+                    const deviceModelObj =
+                      tx.repair_order?.device_model || tx.repair_order?.deviceModel || tx.repairOrder?.deviceModel;
+                    const productLineText =
+                      deviceModelObj?.name ||
+                      tx.part?.category ||
+                      deviceModelObj?.category ||
+                      '';
+                    const noteText = tx.notes || tx.supplier_name || '';
+                    return (
+                      <tr key={tx.id} className="hover:bg-[#fafcfa] transition-colors">
+                        <td className="px-2.5 py-2.5 text-xs text-[#6e7f77] whitespace-nowrap tabular-nums">
+                          {tx.created_at ? new Date(tx.created_at).toLocaleString('vi-VN') : '—'}
                         </td>
-                      )}
-                      <td className="px-3 font-mono text-xs">
-                        {tx.repair_order?.order_code ? (
-                          <span className="px-2 py-0.5 rounded bg-[#e8f2ec] text-[#176b58] font-bold">
+                        <td className="px-2.5 py-2.5 font-medium text-[#1c302b]">
+                          <div className="text-[13px] leading-snug">
+                            {tx.part?.name || `Linh kiện #${tx.part_id}`}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {tx.part?.sku && (
+                              <span className="text-[10px] font-mono text-[#176b58] font-bold">
+                                {tx.part.sku}
+                              </span>
+                            )}
+                            {productLineText && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#eef2ef] text-[#556960] font-semibold">
+                                {productLineText}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-2.5 py-2.5 text-xs">
+                          <div className="font-semibold text-[#47574f]">
+                            {tx.branch?.name || '—'}
+                          </div>
+                          <div className="text-[11px] text-[#6e7f77]">
+                            {tx.created_by_user?.name || 'Hệ thống'}
+                          </div>
+                        </td>
+                        <td className="px-2.5 py-2.5 whitespace-nowrap">
+                          {renderTypeBadge(tx.transaction_type)}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-center font-bold font-mono text-xs whitespace-nowrap tabular-nums">
+                          <span
+                            className={
+                              absQty === 0
+                                ? 'text-[#6e7f77]'
+                                : isExport
+                                ? 'text-[#bc5b52]'
+                                : 'text-[#28805e]'
+                            }
+                          >
+                            {qtyDisplay}
+                          </span>
+                        </td>
+                        {role === 'admin' && (
+                          <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-[#176b58] whitespace-nowrap tabular-nums">
+                            {tx.unit_cost !== undefined && tx.unit_cost !== null
+                              ? formatMoney(tx.unit_cost)
+                              : '—'}
+                          </td>
+                        )}
+                        <td className="px-2.5 py-2.5 text-xs">
+                          {tx.repair_order?.order_code && (
+                            <span className="inline-block mb-0.5 px-1.5 py-0.5 rounded bg-[#e8f2ec] text-[#176b58] font-mono font-bold text-[11px] whitespace-nowrap">
+                              {tx.repair_order.order_code}
+                            </span>
+                          )}
+                          <div
+                            className="text-[11px] text-[#6e7f77] max-w-[180px] truncate"
+                            title={noteText}
+                          >
+                            {noteText || (!tx.repair_order?.order_code ? '—' : '')}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Card View (390px 1-hand friendly) */}
+            <div className="md:hidden mt-3 space-y-2.5">
+              {filtered.map((tx: any) => {
+                const isExport = tx.transaction_type === 'export_repair' || tx.transaction_type === 'export_damage';
+                const absQty = Math.abs(Number(tx.quantity) || 0);
+                const qtyDisplay = absQty === 0 ? '0' : isExport ? `-${absQty}` : `+${absQty}`;
+                const deviceModelObj =
+                  tx.repair_order?.device_model || tx.repair_order?.deviceModel || tx.repairOrder?.deviceModel;
+                const productLineText =
+                  deviceModelObj?.name ||
+                  tx.part?.category ||
+                  deviceModelObj?.category ||
+                  '';
+                const noteText = tx.notes || tx.supplier_name || '';
+
+                return (
+                  <div
+                    key={`m-${tx.id}`}
+                    className="rounded-[10px] border border-[#e5ece8] bg-[#fcfdfc] p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      {renderTypeBadge(tx.transaction_type)}
+                      <span
+                        className={`font-mono font-bold text-sm tabular-nums whitespace-nowrap ${
+                          absQty === 0
+                            ? 'text-[#6e7f77]'
+                            : isExport
+                            ? 'text-[#bc5b52]'
+                            : 'text-[#28805e]'
+                        }`}
+                      >
+                        {qtyDisplay} cái
+                      </span>
+                    </div>
+
+                    <div>
+                      <div className="font-semibold text-sm text-[#1c302b] leading-snug">
+                        {tx.part?.name || `Linh kiện #${tx.part_id}`}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        {tx.part?.sku && (
+                          <span className="text-[11px] font-mono text-[#176b58] font-bold">
+                            {tx.part.sku}
+                          </span>
+                        )}
+                        {productLineText && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#eef2ef] text-[#556960] font-semibold">
+                            {productLineText}
+                          </span>
+                        )}
+                        {tx.repair_order?.order_code && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#e8f2ec] text-[#176b58] font-mono font-bold">
                             {tx.repair_order.order_code}
                           </span>
-                        ) : (
-                          <span className="text-[#9aa59f]">—</span>
                         )}
-                      </td>
-                      <td className="px-3 text-xs text-[#556960]">
-                        {tx.created_by_user?.name || 'Hệ thống'}
-                      </td>
-                      <td className="px-3 text-xs text-[#6e7f77] max-w-[180px] truncate">
-                        {tx.notes || tx.supplier_name || '—'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#edf2ef] text-[11px] text-[#6e7f77]">
+                      <span>
+                        {tx.branch?.name || '—'} · {tx.created_by_user?.name || 'Hệ thống'}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {tx.created_at ? new Date(tx.created_at).toLocaleString('vi-VN') : '—'}
+                      </span>
+                    </div>
+
+                    {(role === 'admin' && tx.unit_cost !== undefined && tx.unit_cost !== null) || noteText ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                        {role === 'admin' && tx.unit_cost !== undefined && tx.unit_cost !== null && (
+                          <span className="font-mono font-semibold text-[#176b58] tabular-nums whitespace-nowrap">
+                            Giá vốn bình quân: {formatMoney(tx.unit_cost)}
+                          </span>
+                        )}
+                        {noteText && (
+                          <span className="text-[11px] text-[#6e7f77] truncate">{noteText}</span>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
 
         <PaginationBar
@@ -484,18 +583,20 @@ export const MovementsTab: React.FC<MovementsTabProps> = ({
       </div>
 
       {/* Quick Transaction Modal */}
-      <CreatePartTransactionModal
-        isOpen={transactionModalOpen}
-        onClose={() => setTransactionModalOpen(false)}
-        onSuccess={() => {
-          refetch();
-          onRefreshAll?.();
-        }}
-        parts={parts}
-        branchId={selectedBranch === 'all' ? 1 : Number(selectedBranch) || 1}
-        branchName={currentWarehouseName}
-        role={role}
-      />
+      {transactionModalOpen && (
+        <CreatePartTransactionModal
+          isOpen={transactionModalOpen}
+          onClose={() => setTransactionModalOpen(false)}
+          onSuccess={() => {
+            refetch();
+            onRefreshAll?.();
+          }}
+          parts={parts}
+          branchId={selectedBranch === 'all' ? 1 : Number(selectedBranch) || 1}
+          branchName={currentWarehouseName}
+          role={role}
+        />
+      )}
     </div>
   );
 };

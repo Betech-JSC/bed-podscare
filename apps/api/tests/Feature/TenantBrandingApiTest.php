@@ -188,7 +188,7 @@ class TenantBrandingApiTest extends TestCase
         $relative = substr($logoUrl, $relativePos + strlen('/storage/'));
         Storage::disk('public')->assertExists($relative);
 
-        // 2. Upload ảnh SVG qua field logo dạng Data URL
+        // 2. Từ chối upload ảnh SVG qua field logo dạng Data URL (chặn XSS vector)
         $base64Svg = 'data:image/svg+xml;base64,' . base64_encode('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="40" fill="green"/></svg>');
 
         $responseSvg = $this->actingAs($this->adminA)
@@ -196,8 +196,8 @@ class TenantBrandingApiTest extends TestCase
                 'logo' => $base64Svg,
             ]);
 
-        $responseSvg->assertStatus(200)
-            ->assertJsonPath('success', true);
+        $responseSvg->assertStatus(422)
+            ->assertJsonValidationErrors(['logo']);
 
         // 3. Từ chối SVG chứa mã script độc hại
         $maliciousSvg = 'data:image/svg+xml;base64,' . base64_encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
@@ -396,9 +396,15 @@ class TenantBrandingApiTest extends TestCase
 
         $orderId = $storeRes->json('data.id');
 
-        // 2. GET /api/v1/orders (index)
-        $indexRes = $this->actingAs($this->adminA)
+        // 2. GET /api/v1/orders (index slim không nhúng tenant; ?include=full trả đủ branding tenant)
+        $indexSlimRes = $this->actingAs($this->adminA)
             ->getJson('http://localhost:8000/api/v1/orders?date_filter=all');
+        $indexSlimRes->assertStatus(200)
+            ->assertJsonPath('data.data.0.id', $orderId);
+        $this->assertArrayNotHasKey('tenant', $indexSlimRes->json('data.data.0'));
+
+        $indexRes = $this->actingAs($this->adminA)
+            ->getJson('http://localhost:8000/api/v1/orders?date_filter=all&include=full');
 
         $indexRes->assertStatus(200)
             ->assertJsonPath('data.data.0.id', $orderId)

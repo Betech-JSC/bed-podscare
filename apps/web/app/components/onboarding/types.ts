@@ -27,6 +27,7 @@ export interface OnboardingRoleStep {
   stepNumber: number;
   id: string;
   title: string;
+  shortTitle?: string;
   subtitle: string;
   spotlightArea: string;
   targetModuleId: string;

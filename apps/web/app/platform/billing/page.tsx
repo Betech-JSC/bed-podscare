@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Button, Icon, Input, PaginationBar, useToast } from '@podscare/ui';
 import { AppShell } from '../../components/AppShell';
+import { useDebounce } from '../../hooks/useDebounce';
 import { platformService } from '@podscare/api-client';
 
 interface ExpiringStore {
@@ -30,6 +31,7 @@ interface SepayTransactionItem {
 export default function PlatformBillingPage() {
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const [expiringList, setExpiringList] = useState<ExpiringStore[]>([]);
   const [transactions, setTransactions] = useState<SepayTransactionItem[]>([]);
   const [page, setPage] = useState<number>(1);
@@ -59,87 +61,95 @@ export default function PlatformBillingPage() {
     return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
   };
 
-  const loadData = useCallback(async () => {
+  const loadStats = useCallback(async () => {
     try {
-      setLoading(true);
-      const [statsRes, txRes] = await Promise.allSettled([
-        platformService.getBillingStats(),
-        platformService.getTransactions({
-          page: perPage === 'all' ? 1 : page,
-          per_page: perPage,
-          all: perPage === 'all' ? true : undefined,
-          search: searchQuery.trim() || undefined,
-          q: searchQuery.trim() || undefined,
-        }),
-      ]);
+      const statsRes = await platformService.getBillingStats();
+      const raw = statsRes?.data || statsRes;
+      const mrrVal = Number(raw?.mrr) || 0;
+      setStats({
+        mrr: mrrVal,
+        mrrFormatted: raw?.mrr_formatted || formatVnd(mrrVal),
+        mrrGrowth: Number(raw?.mrr_growth_percentage) || 0,
+        activeStoresCount: Number(raw?.active_stores_count) || 0,
+        totalStoresCount: Number(raw?.total_stores_count) || 0,
+        expiringSoonCount: Number(raw?.expiring_soon_count) || 0,
+        weeklyTransactionsCount: Number(raw?.weekly_sepay_transactions_count) || 0,
+      });
 
-      if (statsRes.status === 'fulfilled') {
-        const raw = statsRes.value?.data || statsRes.value;
-        const mrrVal = Number(raw?.mrr) || 0;
-        setStats({
-          mrr: mrrVal,
-          mrrFormatted: raw?.mrr_formatted || formatVnd(mrrVal),
-          mrrGrowth: Number(raw?.mrr_growth_percentage) || 0,
-          activeStoresCount: Number(raw?.active_stores_count) || 0,
-          totalStoresCount: Number(raw?.total_stores_count) || 0,
-          expiringSoonCount: Number(raw?.expiring_soon_count) || 0,
-          weeklyTransactionsCount: Number(raw?.weekly_sepay_transactions_count) || 0,
-        });
-
-        if (Array.isArray(raw?.expiring_stores)) {
-          const mappedExpiring: ExpiringStore[] = raw.expiring_stores.map((s: any) => ({
-            id: s.id,
-            code: s.code || `FIX-${s.id}`,
-            name: s.name,
-            phone: s.phone || '',
-            plan: s.plan || s.subscription_plan || 'Standard',
-            expiresAt: s.expires_at || s.expiresAt || '',
-            daysRemaining: s.days_remaining !== undefined ? Number(s.days_remaining) : (s.daysRemaining || 0),
-          }));
-          setExpiringList(mappedExpiring);
-        } else {
-          setExpiringList([]);
-        }
-      }
-
-      if (txRes.status === 'fulfilled') {
-        const rawTx: any = txRes.value?.data || txRes.value;
-        const list = Array.isArray(rawTx) ? rawTx : (rawTx?.data || []);
-        if (Array.isArray(list)) {
-          const mappedTx: SepayTransactionItem[] = list.map((tx: any) => ({
-            id: tx.id || tx.ref_code || Math.random(),
-            refCode: tx.ref_code || tx.reference_code || tx.code || `TX-${tx.id}`,
-            storeCode: tx.store_code || tx.tenant?.code || tx.store?.code || 'FIX-STORE',
-            storeName: tx.store_name || tx.tenant?.name || tx.store?.name || 'Gian hàng',
-            planName: tx.plan_name || tx.plan?.name || 'Gói bản quyền',
-            amount: Number(tx.amount) || 0,
-            bank: tx.bank || tx.bank_name || tx.payment_method || 'VietQR SePay',
-            timestamp: tx.timestamp || tx.created_at || '',
-            status: tx.status === 'paid' ? 'completed' : (tx.status || 'completed'),
-          }));
-          setTransactions(mappedTx);
-          setTxMeta({
-            current_page: Number(rawTx?.current_page ?? (perPage === 'all' ? 1 : page)),
-            last_page: Number(rawTx?.last_page ?? 1),
-            total: Number(rawTx?.total ?? mappedTx.length),
-            from: rawTx?.from ?? (mappedTx.length > 0 ? 1 : 0),
-            to: rawTx?.to ?? mappedTx.length,
-          });
-        } else {
-          setTransactions([]);
-          setTxMeta({ current_page: 1, last_page: 1, total: 0, from: 0, to: 0 });
-        }
+      if (Array.isArray(raw?.expiring_stores)) {
+        const mappedExpiring: ExpiringStore[] = raw.expiring_stores.map((s: any) => ({
+          id: s.id,
+          code: s.code || `FIX-${s.id}`,
+          name: s.name,
+          phone: s.phone || '',
+          plan: s.plan || s.subscription_plan || 'Standard',
+          expiresAt: s.expires_at || s.expiresAt || '',
+          daysRemaining: s.days_remaining !== undefined ? Number(s.days_remaining) : (s.daysRemaining || 0),
+        }));
+        setExpiringList(mappedExpiring);
+      } else {
+        setExpiringList([]);
       }
     } catch (err) {
-      console.warn('Could not fetch platform billing data:', err);
+      console.warn('Could not fetch platform billing stats:', err);
+    }
+  }, []);
+
+  const loadTransactions = useCallback(async () => {
+    try {
+      setLoading(true);
+      const txRes = await platformService.getTransactions({
+        page: perPage === 'all' ? 1 : page,
+        per_page: perPage,
+        all: perPage === 'all' ? true : undefined,
+        search: debouncedSearchQuery.trim() || undefined,
+        q: debouncedSearchQuery.trim() || undefined,
+      });
+
+      const rawTx: any = txRes?.data || txRes;
+      const list = Array.isArray(rawTx) ? rawTx : (rawTx?.data || []);
+      if (Array.isArray(list)) {
+        const mappedTx: SepayTransactionItem[] = list.map((tx: any) => ({
+          id: tx.id || tx.ref_code || Math.random(),
+          refCode: tx.ref_code || tx.reference_code || tx.code || `TX-${tx.id}`,
+          storeCode: tx.store_code || tx.tenant?.code || tx.store?.code || 'FIX-STORE',
+          storeName: tx.store_name || tx.tenant?.name || tx.store?.name || 'Gian hàng',
+          planName: tx.plan_name || tx.plan?.name || 'Gói bản quyền',
+          amount: Number(tx.amount) || 0,
+          bank: tx.bank || tx.bank_name || tx.payment_method || 'VietQR SePay',
+          timestamp: tx.timestamp || tx.created_at || '',
+          status: tx.status === 'paid' ? 'completed' : (tx.status || 'completed'),
+        }));
+        setTransactions(mappedTx);
+        setTxMeta({
+          current_page: Number(rawTx?.current_page ?? (perPage === 'all' ? 1 : page)),
+          last_page: Number(rawTx?.last_page ?? 1),
+          total: Number(rawTx?.total ?? mappedTx.length),
+          from: rawTx?.from ?? (mappedTx.length > 0 ? 1 : 0),
+          to: rawTx?.to ?? mappedTx.length,
+        });
+      } else {
+        setTransactions([]);
+        setTxMeta({ current_page: 1, last_page: 1, total: 0, from: 0, to: 0 });
+      }
+    } catch (err) {
+      console.warn('Could not fetch platform billing transactions:', err);
     } finally {
       setLoading(false);
     }
-  }, [page, perPage, searchQuery]);
+  }, [page, perPage, debouncedSearchQuery]);
+
+  const loadData = useCallback(async () => {
+    await Promise.allSettled([loadStats(), loadTransactions()]);
+  }, [loadStats, loadTransactions]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadStats();
+  }, [loadStats]);
+
+  useEffect(() => {
+    loadTransactions();
+  }, [loadTransactions]);
 
   const handleRemindStore = async (store: ExpiringStore) => {
     setActionLoadingId(store.id);

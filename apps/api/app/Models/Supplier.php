@@ -33,6 +33,19 @@ class Supplier extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        $invalidate = static function (Supplier $supplier): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $supplier->tenant_id !== null ? (int) $supplier->tenant_id : null,
+                ['kpi']
+            );
+        };
+
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
+
     public function goodsReceipts(): HasMany
     {
         return $this->hasMany(GoodsReceipt::class);

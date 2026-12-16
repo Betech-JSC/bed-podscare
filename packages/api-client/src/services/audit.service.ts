@@ -14,6 +14,7 @@ export interface AuditLogItem {
   auditable_id?: number | null;
   old_values?: Record<string, any> | null;
   new_values?: Record<string, any> | null;
+  has_diff?: boolean;
   metadata?: {
     device_summary?: string;
     user_agent?: string;

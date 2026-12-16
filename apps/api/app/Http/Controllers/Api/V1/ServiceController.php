@@ -7,6 +7,8 @@ use App\Models\CommonIssue;
 use App\Models\DeviceModel;
 use App\Models\Part;
 use App\Models\RepairService;
+use App\Models\Scopes\TenantScope;
+use App\Support\CatalogCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -52,19 +54,29 @@ class ServiceController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = RepairService::with('deviceModel')->where('is_active', true);
+        $cat = $request->input('category');
+        $deviceId = $request->input('device_model_id');
 
-        if ($cat = $request->input('category')) {
-            $query->where('category', $cat);
-        }
+        $cacheKey = 'index:' . md5(json_encode([
+            'category'        => $cat,
+            'device_model_id' => $deviceId,
+        ]));
 
-        if ($deviceId = $request->input('device_model_id')) {
-            $query->where(function ($q) use ($deviceId) {
-                $q->where('device_model_id', $deviceId)->orWhereNull('device_model_id');
-            });
-        }
+        $services = CatalogCache::remember('services', $cacheKey, 300, function () use ($cat, $deviceId) {
+            $query = RepairService::with('deviceModel')->where('is_active', true);
 
-        $services = $query->orderBy('base_price', 'asc')->get();
+            if ($cat) {
+                $query->where('category', $cat);
+            }
+
+            if ($deviceId) {
+                $query->where(function ($q) use ($deviceId) {
+                    $q->where('device_model_id', $deviceId)->orWhereNull('device_model_id');
+                });
+            }
+
+            return $query->orderBy('base_price', 'asc')->get();
+        });
 
         return $this->success($services, 'Lấy bảng giá dịch vụ thành công.');
     }
@@ -74,41 +86,94 @@ class ServiceController extends Controller
      */
     public function commonIssues(Request $request): JsonResponse
     {
-        $query = CommonIssue::active();
-        $contextModel = null;
-
         $modelId = $request->input('device_model_id') ?? $request->input('model_id');
-        if ($modelId) {
-            $contextModel = DeviceModel::find($modelId);
-            $hasModelSpecific = CommonIssue::active()->where('device_model_id', $modelId)->exists();
-            if ($hasModelSpecific) {
-                $query->where('device_model_id', $modelId);
-            } else {
-                $cat = $request->input('category') ?: ($contextModel?->category ?? 'AirPods');
+        $modelName = $request->input('model_name');
+        $category = $request->input('category');
+
+        $cacheKey = 'common_issues:' . md5(json_encode([
+            'model_id'   => $modelId,
+            'model_name' => $modelName,
+            'category'   => $category,
+        ]));
+
+        $enrichedIssues = CatalogCache::remember('common_issues', $cacheKey, 300, function () use ($modelId, $modelName, $category) {
+            $query = CommonIssue::active();
+            $contextModel = null;
+
+            if ($modelId) {
+                $contextModel = DeviceModel::find($modelId);
+                $hasModelSpecific = CommonIssue::active()->where('device_model_id', $modelId)->exists();
+                if ($hasModelSpecific) {
+                    $query->where('device_model_id', $modelId);
+                } else {
+                    $cat = $category ?: ($contextModel?->category ?? 'AirPods');
+                    $query->where('category', $cat);
+                }
+            } elseif ($modelName) {
+                $contextModel = DeviceModel::where('name', $modelName)->first();
+                $cat = $category ?: ($contextModel?->category ?? 'AirPods');
                 $query->where('category', $cat);
+            } elseif ($category) {
+                $query->where('category', $category);
+            } else {
+                $query->where('category', 'AirPods');
             }
-        } elseif ($modelName = $request->input('model_name')) {
-            $contextModel = DeviceModel::where('name', $modelName)->first();
-            $cat = $request->input('category') ?: ($contextModel?->category ?? 'AirPods');
-            $query->where('category', $cat);
-        } elseif ($category = $request->input('category')) {
-            $query->where('category', $category);
-        } else {
-            $query->where('category', 'AirPods');
+
+            return $query->orderBy('order_index', 'asc')
+                ->get()
+                ->map(fn (CommonIssue $issue) => $this->enrichCommonIssueMetadata($issue, $contextModel))
+                ->values()
+                ->all();
+        });
+
+        // Trích xuất duy nhất các mã SKU thực sự cần dùng từ danh sách lỗi đã tải
+        $candidateSkus = [];
+        foreach ($enrichedIssues as $item) {
+            if (! empty($item['linked_parts']) && is_array($item['linked_parts'])) {
+                foreach ($item['linked_parts'] as $lp) {
+                    if (! is_array($lp)) {
+                        continue;
+                    }
+                    $rawSku = strtoupper(trim((string) ($lp['part_sku'] ?? ($lp['sku'] ?? ''))));
+                    if ($rawSku !== '') {
+                        $candidateSkus[$rawSku] = $rawSku;
+                        if (isset(self::WAREHOUSE_SKU_ALIASES[$rawSku])) {
+                            $aliasSku = strtoupper(self::WAREHOUSE_SKU_ALIASES[$rawSku]['sku']);
+                            $candidateSkus[$aliasSku] = $aliasSku;
+                        }
+                    }
+                }
+            }
         }
 
-        $tenantId = $request->user()?->tenant_id;
-        $partsQuery = Part::withoutGlobalScopes();
-        if ($tenantId) {
-            $partsQuery->where(function ($q) use ($tenantId) {
-                $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
-            });
-        }
-        $partsBySku = $partsQuery->get()->keyBy(fn (Part $p) => strtoupper((string) $p->sku));
+        $partsBySku = collect();
+        if (! empty($candidateSkus)) {
+            $user = $request->user('sanctum') ?? $request->user();
+            $tenantId = $user?->tenant_id;
 
-        $issues = $query->orderBy('order_index', 'asc')->get()
-            ->map(function (CommonIssue $issue) use ($partsBySku, $contextModel) {
-                $item = $this->enrichCommonIssueMetadata($issue, $contextModel);
+            $partsQuery = Part::withoutGlobalScopes()
+                ->select(['id', 'sku', 'stock_quantity'])
+                ->whereIn('sku', array_values($candidateSkus));
+
+            if ($tenantId) {
+                $partsQuery->where(function ($q) use ($tenantId) {
+                    $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                })->orderByRaw('tenant_id IS NULL DESC');
+            } elseif (! $user) {
+                $masterTenantId = TenantScope::resolveMasterTenantId();
+                $partsQuery->where(function ($q) use ($masterTenantId) {
+                    $q->whereNull('tenant_id');
+                    if ($masterTenantId) {
+                        $q->orWhere('tenant_id', $masterTenantId);
+                    }
+                });
+            }
+
+            $partsBySku = $partsQuery->get()->keyBy(fn (Part $p) => strtoupper((string) $p->sku));
+        }
+
+        $issues = collect($enrichedIssues)
+            ->map(function (array $item) use ($partsBySku) {
                 if (! empty($item['linked_parts']) && is_array($item['linked_parts'])) {
                     $normalizedParts = [];
                     $seenSkus = [];

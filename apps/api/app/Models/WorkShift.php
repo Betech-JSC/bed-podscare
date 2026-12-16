@@ -70,6 +70,23 @@ class WorkShift extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (WorkShift $shift): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $shift->tenant_id !== null ? (int) $shift->tenant_id : null,
+                ['shift', 'kpi']
+            );
+        });
+
+        static::deleted(function (WorkShift $shift): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $shift->tenant_id !== null ? (int) $shift->tenant_id : null,
+                ['shift', 'kpi']
+            );
+        });
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);

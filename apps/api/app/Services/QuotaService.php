@@ -10,6 +10,7 @@ use App\Models\Scopes\TenantScope;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class QuotaService
@@ -22,9 +23,58 @@ class QuotaService
     protected static array $planCache = [];
 
     /**
-     * Xóa bộ nhớ đệm gói cước.
+     * Danh sách mã gói cước đã được lưu đệm cross-request để hỗ trợ xóa sạch.
+     *
+     * @var array<string, bool>
      */
-    public static function clearCache(): void
+    protected static array $cachedPlanIds = [];
+
+    /**
+     * Khóa cache cross-request cho gói cước.
+     */
+    protected static function planCacheKey(string $planId): string
+    {
+        return "quota:plan:{$planId}";
+    }
+
+    /**
+     * Xóa bộ nhớ đệm gói cước (cả in-memory lẫn cross-request Cache).
+     */
+    public static function clearCache(?string $planId = null): void
+    {
+        if ($planId !== null) {
+            unset(self::$planCache[$planId], self::$cachedPlanIds[$planId]);
+            try {
+                Cache::forget(self::planCacheKey($planId));
+            } catch (\Throwable) {
+                // Bỏ qua nếu cache store chưa sẵn sàng
+            }
+
+            return;
+        }
+
+        $planIds = array_unique(array_merge(
+            ['trial', 'standard', 'pro'],
+            array_keys(self::$planCache),
+            array_keys(self::$cachedPlanIds)
+        ));
+
+        self::$planCache = [];
+        self::$cachedPlanIds = [];
+
+        try {
+            foreach ($planIds as $id) {
+                Cache::forget(self::planCacheKey((string) $id));
+            }
+        } catch (\Throwable) {
+            // Bỏ qua nếu cache store chưa sẵn sàng
+        }
+    }
+
+    /**
+     * Xóa duy nhất bộ nhớ đệm tĩnh trong vòng đời request (giữ nguyên cross-request Cache).
+     */
+    public static function clearMemoryCache(): void
     {
         self::$planCache = [];
     }
@@ -40,6 +90,37 @@ class QuotaService
     }
 
     /**
+     * Tải gói cước từ Cache cross-request hoặc DB (chỉ lưu cross-request nếu tồn tại trong DB).
+     */
+    protected function findPlanCached(string $planId): ?SubscriptionPlan
+    {
+        $cacheKey = self::planCacheKey($planId);
+
+        try {
+            $cached = Cache::get($cacheKey);
+            if ($cached instanceof SubscriptionPlan) {
+                self::$cachedPlanIds[$planId] = true;
+
+                return $cached;
+            }
+        } catch (\Throwable) {
+            // Fall back to DB
+        }
+
+        $plan = SubscriptionPlan::find($planId);
+        if ($plan instanceof SubscriptionPlan) {
+            self::$cachedPlanIds[$planId] = true;
+            try {
+                Cache::put($cacheKey, $plan, 600);
+            } catch (\Throwable) {
+                // Ignore cache write errors
+            }
+        }
+
+        return $plan;
+    }
+
+    /**
      * Tìm thông tin gói cước của Tenant.
      */
     public function resolvePlan(Tenant $tenant): SubscriptionPlan
@@ -50,7 +131,7 @@ class QuotaService
             return self::$planCache[$planId];
         }
 
-        $plan = SubscriptionPlan::find($planId);
+        $plan = $this->findPlanCached($planId);
 
         // Fallback an toàn cho gói Pro (Unlimited) nếu bảng subscription_plans chưa seed
         if (! $plan && $planId === 'pro') {
@@ -77,7 +158,7 @@ class QuotaService
         }
 
         if (! $plan && $planId !== 'trial') {
-            $plan = self::$planCache['trial'] ?? SubscriptionPlan::find('trial');
+            $plan = self::$planCache['trial'] ?? $this->findPlanCached('trial');
         }
 
         // Fallback an toàn nếu chưa seed
@@ -118,12 +199,13 @@ class QuotaService
      */
     public function canCreateBranch(Tenant $tenant): bool
     {
-        $this->lockTenantIfInTransaction($tenant);
         $plan = $this->resolvePlan($tenant);
 
         if ($plan->max_branches === null || $plan->max_branches === -1) {
             return true;
         }
+
+        $this->lockTenantIfInTransaction($tenant);
 
         $currentCount = Branch::where('tenant_id', $tenant->id)->count();
 
@@ -135,12 +217,13 @@ class QuotaService
      */
     public function canCreateUser(Tenant $tenant): bool
     {
-        $this->lockTenantIfInTransaction($tenant);
         $plan = $this->resolvePlan($tenant);
 
         if ($plan->max_users === null || $plan->max_users === -1) {
             return true;
         }
+
+        $this->lockTenantIfInTransaction($tenant);
 
         $currentCount = User::withoutGlobalScope(TenantScope::class)
             ->where('tenant_id', $tenant->id)
@@ -154,12 +237,13 @@ class QuotaService
      */
     public function canCreateOrder(Tenant $tenant): bool
     {
-        $this->lockTenantIfInTransaction($tenant);
         $plan = $this->resolvePlan($tenant);
 
         if ($plan->max_orders_per_month === null || $plan->max_orders_per_month === -1) {
             return true;
         }
+
+        $this->lockTenantIfInTransaction($tenant);
 
         $startOfMonth = now()->startOfMonth();
         $endOfMonth = now()->endOfMonth();

@@ -272,18 +272,20 @@ export default function WarrantyPage() {
   );
 
   useEffect(() => {
+    if (activeTab !== 'warranties') return;
     const timer = setTimeout(() => {
       loadWarranties(search, page, perPage);
     }, 250);
     return () => clearTimeout(timer);
-  }, [search, page, perPage, loadWarranties]);
+  }, [activeTab, search, page, perPage, loadWarranties]);
 
   useEffect(() => {
+    if (activeTab !== 'claims') return;
     const timer = setTimeout(() => {
       loadClaims(claimsSearch, claimsPage, claimsPerPage);
     }, 250);
     return () => clearTimeout(timer);
-  }, [claimsSearch, claimsPage, claimsPerPage, loadClaims]);
+  }, [activeTab, claimsSearch, claimsPage, claimsPerPage, loadClaims]);
 
   const handleCreateClaim = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -473,7 +475,7 @@ export default function WarrantyPage() {
         >
           <div
             data-testid="warranty-kpi-total"
-            className="bg-white border border-[#e5ece8] rounded-[10px] p-4 shadow-xs flex flex-col justify-between"
+            className="bg-white border border-[#e5ece8] rounded-[10px] p-4 shadow-card flex flex-col justify-between"
           >
             <span className="text-xs font-bold text-[#687871] uppercase tracking-wider">
               Tổng sổ bảo hành
@@ -488,7 +490,7 @@ export default function WarrantyPage() {
 
           <div
             data-testid="warranty-kpi-active"
-            className="bg-white border border-[#d2e8dc] rounded-[10px] p-4 shadow-xs flex flex-col justify-between"
+            className="bg-white border border-[#d2e8dc] rounded-[10px] p-4 shadow-card flex flex-col justify-between"
           >
             <span className="text-xs font-bold text-[#176b58] uppercase tracking-wider">
               Đang còn hạn
@@ -503,7 +505,7 @@ export default function WarrantyPage() {
 
           <div
             data-testid="warranty-kpi-expiring-soon"
-            className="bg-white border border-[#ebd9bd] rounded-[10px] p-4 shadow-xs flex flex-col justify-between"
+            className="bg-white border border-[#ebd9bd] rounded-[10px] p-4 shadow-card flex flex-col justify-between"
           >
             <span className="text-xs font-bold text-[#b77a21] uppercase tracking-wider">
               Sắp hết hạn (≤ 7 ngày)
@@ -518,7 +520,7 @@ export default function WarrantyPage() {
 
           <div
             data-testid="warranty-kpi-expired"
-            className="bg-white border border-[#e5ece8] rounded-[10px] p-4 shadow-xs flex flex-col justify-between"
+            className="bg-white border border-[#e5ece8] rounded-[10px] p-4 shadow-card flex flex-col justify-between"
           >
             <span className="text-xs font-bold text-[#77847e] uppercase tracking-wider">
               Đã hết hạn / Thu hồi
@@ -533,7 +535,7 @@ export default function WarrantyPage() {
         </div>
 
         {/* Quick lookup banner */}
-        <div className="bg-[#f0f7f3] border border-[#d2e8dc] rounded-[12px] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
+        <div className="bg-[#f0f7f3] border border-[#d2e8dc] rounded-[12px] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-[10px] bg-[#176b58] text-white grid place-items-center flex-none">
               <Icon name="search" size={20} />
@@ -574,7 +576,7 @@ export default function WarrantyPage() {
             onClick={() => setActiveTab('warranties')}
             className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'warranties'
-                ? 'bg-[#176b58] text-white shadow-xs'
+                ? 'bg-[#176b58] text-white shadow-card'
                 : 'bg-white text-[#52635a] hover:bg-[#f0f4f2] border border-[#e5ece8]'
             }`}
           >
@@ -597,7 +599,7 @@ export default function WarrantyPage() {
             onClick={() => setActiveTab('claims')}
             className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'claims'
-                ? 'bg-[#176b58] text-white shadow-xs'
+                ? 'bg-[#176b58] text-white shadow-card'
                 : 'bg-white text-[#52635a] hover:bg-[#f0f4f2] border border-[#e5ece8]'
             }`}
           >
@@ -617,7 +619,7 @@ export default function WarrantyPage() {
 
         {/* Tab 1: Warranties Table Card */}
         {activeTab === 'warranties' && (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
             <div className="mb-4">
               <FilterBar
                 searchValue={search}
@@ -713,7 +715,7 @@ export default function WarrantyPage() {
                                 e.stopPropagation();
                                 handleOpenMedicalHistory(w);
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-bold bg-[#eaf4ef] text-[#176b58] hover:bg-[#d5ebdf] border border-[#c2ded0] transition-all cursor-pointer shadow-2xs"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-bold bg-[#eaf4ef] text-[#176b58] hover:bg-[#d5ebdf] border border-[#c2ded0] transition-all cursor-pointer shadow-sm"
                             >
                               <Icon name="search" size={13} />
                               <span>Xem bệnh án máy</span>
@@ -748,7 +750,7 @@ export default function WarrantyPage() {
 
         {/* Tab 2: Claims & Rework Card */}
         {activeTab === 'claims' && (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h3 className="font-heading font-bold text-base text-[#1c302b] m-0">
@@ -871,7 +873,7 @@ export default function WarrantyPage() {
                                   type="button"
                                   data-testid={`rework-link-${rework.order_code}`}
                                   onClick={() => router.push(`/repairs?search=${rework.order_code}`)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] font-mono text-xs font-bold text-[#176b58] bg-[#eaf4ef] border border-[#c2ded0] hover:bg-[#d5ebdf] cursor-pointer shadow-2xs"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] font-mono text-xs font-bold text-[#176b58] bg-[#eaf4ef] border border-[#c2ded0] hover:bg-[#d5ebdf] cursor-pointer shadow-sm"
                                   title="Chuyển đến đơn sửa chữa làm lại (Rework)"
                                 >
                                   <Icon name="wrench" size={12} />
@@ -937,7 +939,7 @@ export default function WarrantyPage() {
           isOpen={historyDrawerOpen}
           onClose={() => setHistoryDrawerOpen(false)}
           maxWidth="2xl"
-          eyebrow="PODSCARE REPAIR OS · BỆNH ÁN THIẾT BỊ"
+          eyebrow="FIXO REPAIR OS · BỆNH ÁN THIẾT BỊ"
           title="Hồ sơ bệnh án & Lịch sử sửa chữa"
           subtitle="Chi tiết kỹ thuật lần sửa trước đó và toàn bộ lịch sử thiết bị theo SĐT khách hàng."
           headerExtra={
@@ -998,7 +1000,7 @@ export default function WarrantyPage() {
         >
           {historyLoading ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3">
-              <div className="w-9 h-9 rounded-full border-3 border-[#176b58]/20 border-t-[#176b58] animate-spin" />
+              <div className="w-9 h-9 rounded-full border-[3px] border-[#176b58]/20 border-t-[#176b58] animate-spin" />
               <span className="text-xs font-semibold text-[#5a6e64]">
                 Đang truy xuất hồ sơ bệnh án thiết bị từ máy chủ...
               </span>
@@ -1053,7 +1055,7 @@ export default function WarrantyPage() {
               </div>
 
               {/* KHỐI 1: CHI TIẾT LẦN SỬA TRƯỚC ĐÓ */}
-              <div className="bg-white rounded-[12px] border border-[#dce8e1] p-4.5 shadow-2xs">
+              <div className="bg-white rounded-[12px] border border-[#dce8e1] p-4.5 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#edf3f0]">
                   <div className="flex items-center gap-2">
                     <span className="w-7 h-7 rounded-[7px] bg-[#eaf4ef] text-[#176b58] grid place-items-center">
@@ -1108,7 +1110,7 @@ export default function WarrantyPage() {
                           {selectedHistoryOrder.technician_name}
                         </b>
                         <small className="text-[#64796f]">
-                          Chi nhánh: {selectedHistoryOrder.branch_name || 'PodsCare Store'}
+                          Chi nhánh: {selectedHistoryOrder.branch_name || 'FIXO Store'}
                         </small>
                       </div>
 
@@ -1192,7 +1194,7 @@ export default function WarrantyPage() {
               </div>
 
               {/* KHỐI 2: TẤT CẢ CÁC LẦN SỬA TRƯỚC ĐÂY CỦA KHÁCH / MÁY */}
-              <div className="bg-white rounded-[12px] border border-[#e2ede7] p-4.5 shadow-2xs">
+              <div className="bg-white rounded-[12px] border border-[#e2ede7] p-4.5 shadow-sm">
                 <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#edf3f0]">
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-6 rounded-[6px] bg-[#fbf3e5] text-[#915e1b] grid place-items-center">

@@ -364,7 +364,7 @@ export default function PlatformIntegrationsPage() {
                 </div>
 
                 {/* VietQR Mockup Frame */}
-                <div className="mx-auto w-64 border border-[#e2e8f0] rounded-[12px] p-4 bg-[#fbfdfc] shadow-xs">
+                <div className="mx-auto w-64 border border-[#e2e8f0] rounded-[12px] p-4 bg-[#fbfdfc] shadow-card">
                   {/* Bank Header inside QR */}
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#edf2ef] text-left">
                     <div>

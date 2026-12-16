@@ -47,19 +47,6 @@ class TelegramRecipientController extends Controller
             return $this->failure('Không tìm thấy thông tin cửa hàng.', 404);
         }
 
-        $hasPending = TelegramRecipient::where('tenant_id', $tenantId)
-            ->where('is_active', true)
-            ->where(fn ($q) => $q->whereNull('telegram_chat_id')->orWhere('telegram_chat_id', ''))
-            ->exists();
-
-        if ($hasPending) {
-            try {
-                app(\App\Services\TelegramNotificationService::class)->syncUpdates($tenantId);
-            } catch (\Throwable $e) {
-                // Bỏ qua lỗi đồng bộ ngầm để không ảnh hưởng việc tải danh sách
-            }
-        }
-
         $recipients = TelegramRecipient::with(['branch', 'user:id,name,phone,role'])
             ->where('tenant_id', $tenantId)
             ->orderByDesc('id')

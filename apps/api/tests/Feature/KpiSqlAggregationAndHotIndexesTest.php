@@ -124,9 +124,11 @@ class KpiSqlAggregationAndHotIndexesTest extends TestCase
     {
         $this->assertTrue(Schema::hasIndex('repair_orders', 'idx_ro_tenant_batch_code'));
         $this->assertTrue(Schema::hasIndex('payments', 'idx_pay_tenant_tx_ref'));
-        $this->assertTrue(Schema::hasIndex('notifications', 'idx_notif_user_read'));
-        $this->assertTrue(Schema::hasIndex('notifications', 'idx_notif_branch_read'));
-        $this->assertTrue(Schema::hasIndex('telegram_recipients', 'idx_tg_connect_token'));
+        // Wave 2 Migration B đã gộp các index trùng (idx_notif_user_read, idx_notif_branch_read, idx_tg_connect_token)
+        // vào bộ composite/unique covering indexes tương ứng
+        $this->assertTrue(Schema::hasIndex('notifications', 'idx_notif_tenant_id'));
+        $this->assertTrue(Schema::hasIndex('notifications', 'idx_notif_tenant_branch_role_id'));
+        $this->assertTrue(Schema::hasIndex('telegram_recipients', ['connect_token']));
     }
 
     /**

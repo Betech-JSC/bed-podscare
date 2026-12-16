@@ -48,12 +48,12 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
   onGrabTechOrder,
 }) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Head */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-bold text-[#81908a] uppercase tracking-[1.05px] mb-1 flex items-center gap-2">
-            <span>TECHNICIAN OS</span>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-[#81908a] uppercase tracking-[1.05px] mb-1 flex flex-wrap items-center gap-2">
+            <span>FIXO · KỸ THUẬT</span>
             <span className="w-1.5 h-1.5 rounded-full bg-[#176b51]" />
             <span className="text-[#176b51] font-bold">
               {branchId === 'all' ? 'Toàn bộ chi nhánh' : branch || currentUser?.branch}
@@ -62,17 +62,23 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
           <h1 className="font-heading font-bold text-2xl md:text-3xl text-[#17231f] m-0">
             Không gian kỹ thuật
           </h1>
-          <p className="text-sm text-[#81908a] mt-1 mb-0">
-            Xin chào {currentUser?.name || 'Kỹ thuật viên'} · Tiếp nhận, sửa chữa và nghiệm thu hoàn thành bàn giao quầy CSKH.
+          <p className="text-xs sm:text-sm text-[#81908a] mt-1 mb-0">
+            Xin chào {currentUser?.name || 'Kỹ thuật viên'} · Tiếp nhận, sửa chữa và nghiệm thu bàn giao.
           </p>
         </div>
-        <Button variant="primary" size="md" icon="wrench" onClick={onNavigateToTech}>
+        <Button
+          variant="primary"
+          size="md"
+          icon="wrench"
+          onClick={onNavigateToTech}
+          className="whitespace-nowrap w-full sm:w-auto text-xs sm:text-sm px-3.5"
+        >
           Mở toàn bộ hàng đợi Kỹ Thuật ↗
         </Button>
       </div>
 
       {/* Tech Stats (Clickable KPI Filter Cards) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-3.5">
         <StatCard
           label="Đơn đang phụ trách"
           value={String(techActiveOrders.length).padStart(2, '0')}
@@ -107,11 +113,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
           icon="clock"
           foot="Cập nhật theo phiếu"
           onClick={() => setTechTab('my_orders')}
-          className={`cursor-pointer transition-all ${
-            techTab === 'my_orders'
-              ? 'border-[#176b51] ring-2 ring-[#176b51]/20 bg-[#f6f8f6]'
-              : 'hover:border-[#b4d6c4]'
-          }`}
+          className="cursor-pointer transition-all hover:border-[#b4d6c4]"
         />
         <StatCard
           label="Đã sửa xong hôm nay"
@@ -128,13 +130,13 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
       </div>
 
       {/* 3 Tab Navigation Bar */}
-      <div className="flex items-center gap-2 border-b border-[#e9eeeb] pb-1 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-[#e9eeeb] pb-2 overflow-x-auto scrollbar-none">
         <button
           type="button"
           onClick={() => setTechTab('my_orders')}
-          className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
+          className={`px-3 sm:px-4 py-2 rounded-[8px] font-semibold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap flex-none ${
             techTab === 'my_orders'
-              ? 'bg-[#176b51] text-white shadow-xs'
+              ? 'bg-[#176b51] text-white shadow-card'
               : 'bg-white text-[#4a5c54] hover:bg-[#f6f8f6] border border-[#e9eeeb]'
           }`}
         >
@@ -151,9 +153,9 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
         <button
           type="button"
           onClick={() => setTechTab('available')}
-          className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
+          className={`px-3 sm:px-4 py-2 rounded-[8px] font-semibold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap flex-none ${
             techTab === 'available'
-              ? 'bg-[#176b51] text-white shadow-xs'
+              ? 'bg-[#176b51] text-white shadow-card'
               : 'bg-white text-[#4a5c54] hover:bg-[#f6f8f6] border border-[#e9eeeb]'
           }`}
         >
@@ -170,9 +172,9 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
         <button
           type="button"
           onClick={() => setTechTab('completed')}
-          className={`px-4 py-2.5 rounded-[8px] font-semibold text-sm transition-all flex items-center gap-2 cursor-pointer ${
+          className={`px-3 sm:px-4 py-2 rounded-[8px] font-semibold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap flex-none ${
             techTab === 'completed'
-              ? 'bg-[#176b51] text-white shadow-xs'
+              ? 'bg-[#176b51] text-white shadow-card'
               : 'bg-white text-[#4a5c54] hover:bg-[#f6f8f6] border border-[#e9eeeb]'
           }`}
         >
@@ -189,17 +191,17 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
 
       {/* Tab Content Display */}
       {techTab === 'my_orders' && (
-        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-4 sm:p-5 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <div>
               <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
                 Đơn máy tôi đang phụ trách ({techActiveOrders.length})
               </h3>
               <p className="text-xs text-[#81908a] mt-0.5 mb-0">
-                Danh sách thiết bị bạn đã nhận vào bàn sửa. Bấm vào đơn hoặc nút [Chi tiết & Nghiệm thu] để mở form hoàn tất.
+                Chọn phiếu để cập nhật tiến độ hoặc nghiệm thu hoàn tất.
               </p>
             </div>
-            <Button variant="secondary" size="sm" onClick={onNavigateToTech}>
+            <Button variant="secondary" size="sm" onClick={onNavigateToTech} className="whitespace-nowrap">
               Xem trên bàn kỹ thuật ↗
             </Button>
           </div>
@@ -213,7 +215,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                 return (
                   <article
                     key={order.id}
-                    className="bg-white border border-[#e9eeeb] hover:border-[#176b51] rounded-[12px] p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all cursor-pointer group"
+                    className="bg-white border border-[#e9eeeb] hover:border-[#176b51] rounded-[12px] p-5 flex flex-col justify-between shadow-sm hover:shadow-card transition-all cursor-pointer group"
                     onClick={() => onOpenTechModal(order)}
                   >
                     <div className="space-y-3">
@@ -255,7 +257,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                     </div>
 
                     <div
-                      className="pt-4 mt-3 border-t border-[#e9eeeb] flex flex-wrap gap-2"
+                      className="pt-3.5 mt-3 border-t border-[#e9eeeb] flex flex-wrap gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <Button
@@ -264,7 +266,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                         icon="printer"
                         disabled={isSilentPrinting}
                         onClick={() => onPrintRoutingSlip(order)}
-                        className="px-2.5 text-xs text-[#176b51] border-[#cde4d8] hover:bg-[#e9f4ef]"
+                        className="px-2.5 text-xs text-[#176b51] border-[#cde4d8] hover:bg-[#e9f4ef] whitespace-nowrap"
                         title="In nhanh tem dán khay K80"
                       >
                         Tem
@@ -275,7 +277,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                           variant="secondary"
                           size="sm"
                           onClick={() => onResumeRepair(order)}
-                          className="text-xs font-semibold"
+                          className="text-xs font-semibold whitespace-nowrap"
                         >
                           Tiếp tục
                         </Button>
@@ -284,7 +286,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                           variant="outline"
                           size="sm"
                           onClick={() => onPauseWaitingParts(order)}
-                          className="text-xs text-[#81908a] border-[#d6dfda]"
+                          className="text-xs text-[#81908a] border-[#d6dfda] whitespace-nowrap"
                           title="Tạm dừng chờ linh kiện"
                         >
                           Linh kiện
@@ -295,7 +297,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                         variant="secondary"
                         size="sm"
                         onClick={() => onOpenTechModal(order)}
-                        className="text-xs font-semibold"
+                        className="text-xs font-semibold whitespace-nowrap"
                       >
                         Chi tiết
                       </Button>
@@ -305,7 +307,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                         size="sm"
                         icon="check"
                         onClick={() => onOpenTechModal(order)}
-                        className="flex-1 text-xs font-bold bg-[#176b51] hover:bg-[#10583f] text-white shadow-xs cursor-pointer"
+                        className="flex-1 text-xs font-bold bg-[#176b51] hover:bg-[#10583f] text-white shadow-card cursor-pointer whitespace-nowrap"
                       >
                         Hoàn thành
                       </Button>
@@ -329,23 +331,20 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
       )}
 
       {techTab === 'available' && (
-        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-4 sm:p-5 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <div className="flex items-center gap-2.5">
-              <span className="relative flex h-3 w-3">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#176b51] opacity-75" />
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-[#176b51]" />
-              </span>
+              <span className="inline-flex rounded-full h-2.5 w-2.5 bg-[#176b51] shrink-0" />
               <div>
                 <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
                   Đơn mới sẵn sàng nhận ({techAvailableOrders.length})
                 </h3>
                 <p className="text-xs text-[#81908a] mt-0.5 mb-0">
-                  Đơn tiếp nhận tại quầy chưa có KTV phụ trách. Bấm [Nhận đơn →] để đưa ngay vào bàn sửa chữa của bạn.
+                  Phiếu mới tại quầy chưa có KTV phụ trách.
                 </p>
               </div>
             </div>
-            <Button variant="secondary" size="sm" onClick={onNavigateToTech}>
+            <Button variant="secondary" size="sm" onClick={onNavigateToTech} className="whitespace-nowrap">
               Xem tất cả ↗
             </Button>
           </div>
@@ -355,7 +354,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
               {techAvailableOrders.map((order) => (
                 <article
                   key={order.id}
-                  className="bg-white border-2 border-[#176b51]/20 hover:border-[#176b51] rounded-[12px] p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all"
+                  className="bg-white border-2 border-[#176b51]/20 hover:border-[#176b51] rounded-[12px] p-5 flex flex-col justify-between shadow-sm hover:shadow-card transition-all"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -401,12 +400,12 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-4 mt-3 border-t border-[#e9eeeb] flex gap-2">
+                  <div className="pt-3.5 mt-3 border-t border-[#e9eeeb] flex flex-wrap gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => onOpenTechModal(order)}
-                      className="px-3 text-xs font-semibold"
+                      className="px-3 text-xs font-semibold whitespace-nowrap"
                     >
                       Xem chi tiết
                     </Button>
@@ -415,7 +414,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                       size="sm"
                       disabled={isTechSubmitting}
                       onClick={() => onGrabTechOrder(order)}
-                      className="flex-1 font-bold text-xs bg-[#176b51] hover:bg-[#10583f] text-white shadow-xs"
+                      className="flex-1 font-bold text-xs bg-[#176b51] hover:bg-[#10583f] text-white shadow-card whitespace-nowrap"
                     >
                       Nhận đơn →
                     </Button>
@@ -436,17 +435,17 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
       )}
 
       {techTab === 'completed' && (
-        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+        <div className="bg-white rounded-[12px] border border-[#e9eeeb] p-4 sm:p-5 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <div>
               <h3 className="font-heading font-bold text-base text-[#17231f] m-0">
                 Đã sửa xong trong ca hôm nay ({techCompletedOrders.length})
               </h3>
               <p className="text-xs text-[#81908a] mt-0.5 mb-0">
-                Các thiết bị đã hoàn tất sửa chữa, sẵn sàng bàn giao quầy CSKH trả máy cho khách hoặc thẩm định QC.
+                Thiết bị đã sửa xong, chờ QC hoặc bàn giao quầy CSKH.
               </p>
             </div>
-            <Button variant="secondary" size="sm" onClick={onNavigateToTech}>
+            <Button variant="secondary" size="sm" onClick={onNavigateToTech} className="whitespace-nowrap">
               Mở toàn bộ ↗
             </Button>
           </div>
@@ -456,7 +455,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
               {techCompletedOrders.map((order) => (
                 <article
                   key={order.id}
-                  className="bg-white border border-[#e9eeeb] rounded-[12px] p-5 flex flex-col justify-between shadow-2xs hover:shadow-xs transition-all"
+                  className="bg-white border border-[#e9eeeb] rounded-[12px] p-5 flex flex-col justify-between shadow-sm hover:shadow-card transition-all"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -492,14 +491,14 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-4 mt-3 border-t border-[#e9eeeb] flex gap-2">
+                  <div className="pt-3.5 mt-3 border-t border-[#e9eeeb] flex flex-wrap gap-2">
                     <Button
                       variant="outline"
                       size="sm"
                       icon="printer"
                       disabled={isSilentPrinting}
                       onClick={() => onPrintRoutingSlip(order)}
-                      className="px-2.5 text-xs text-[#176b51] border-[#cde4d8] hover:bg-[#e9f4ef]"
+                      className="px-2.5 text-xs text-[#176b51] border-[#cde4d8] hover:bg-[#e9f4ef] whitespace-nowrap"
                     >
                       In tem K80
                     </Button>
@@ -507,7 +506,7 @@ export const TechDashboardView: React.FC<TechDashboardViewProps> = ({
                       variant="secondary"
                       size="sm"
                       onClick={() => onOpenTechModal(order)}
-                      className="flex-1 text-xs font-semibold"
+                      className="flex-1 text-xs font-semibold whitespace-nowrap"
                     >
                       Xem chi tiết & Nghiệm thu
                     </Button>

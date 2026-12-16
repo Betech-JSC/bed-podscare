@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import {
   AppSidebar,
   rolePermissions,
@@ -17,7 +18,7 @@ import {
   sanitizeSearchQuery,
 } from '@podscare/ui';
 import type { UserProfile } from '@podscare/types';
-import { saasService } from '@podscare/api-client';
+import { repairService } from '@podscare/api-client';
 import { usePodsCare, useNotifications } from '../providers';
 import { ShiftControlWidget } from './ShiftControlWidget';
 import { HelpCenterModal } from './help-center/HelpCenterModal';
@@ -37,7 +38,6 @@ import { CURRENT_APP_VERSION } from '../changelog/changelogData';
 export interface AppShellProps {
   children: React.ReactNode;
   crumbName?: string;
-  actions?: React.ReactNode;
 }
 
 interface LogoutConfirmModalProps {
@@ -128,11 +128,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
   const pathname = usePathname();
   const {
     currentUser,
+    tenantBranding,
     branch,
     branchId,
     setBranch,
     branches,
-    orders,
+    ensureBranches,
     isAuthenticated,
     isLoadingAuth,
     logout,
@@ -146,6 +147,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [onboardingModalOpen, setOnboardingModalOpen] = useState(false);
   const [hasUnreadChangelog, setHasUnreadChangelog] = useState(false);
+
+  // Đảm bảo Sidebar Branch Switcher luôn có đủ danh sách chi nhánh cho admin trên mọi trang sau login sạch
+  useEffect(() => {
+    if (!isLoadingAuth && isAuthenticated && currentUser?.role === 'admin') {
+      void ensureBranches();
+    }
+  }, [isLoadingAuth, isAuthenticated, currentUser?.role, ensureBranches]);
 
   // Tự động kích hoạt Onboarding Tour cho 5 vai trò cấp cửa hàng khi chưa hoàn thành/chưa bỏ qua (loại trừ hoàn toàn super_admin)
   useEffect(() => {
@@ -248,37 +256,41 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
     };
   }, [notificationOpen]);
 
-  // Theo dõi thông tin bản quyền SaaS và hạn dùng cho Topbar badge
-  const [subInfo, setSubInfo] = useState<{
+  // Theo dõi thông tin bản quyền SaaS và hạn dùng từ /auth/me (currentUser.tenant / tenantBranding), không gọi /saas/current toàn cục
+  const subInfo = useMemo<{
     plan: string;
     daysRemaining: number | null;
     isExpired: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    if (isAuthenticated && currentUser?.role !== 'super_admin') {
-      saasService
-        .getCurrent()
-        .then((res) => {
-          if (res?.success && res?.data) {
-            const tenant = res.data.tenant;
-            const usage = res.data.usage;
-            const plan = tenant?.plan || usage?.subscription?.plan_id || 'pro';
-            const days = tenant?.days_remaining ?? usage?.subscription?.days_remaining ?? 365;
-            const expired =
-              usage?.subscription?.is_expired || (typeof days === 'number' && days <= 0);
-            setSubInfo({
-              plan,
-              daysRemaining: days,
-              isExpired: expired,
-            });
-          }
-        })
-        .catch(() => {
-          // Fallback an toàn khi chưa nạp được dữ liệu
-        });
+  } | null>(() => {
+    if (!isAuthenticated || currentUser?.role === 'super_admin') {
+      return null;
     }
-  }, [isAuthenticated, currentUser?.role]);
+    const tenant = (currentUser?.tenant || tenantBranding) as Record<string, any> | null | undefined;
+    if (!tenant) {
+      return null;
+    }
+    const plan = tenant.plan || 'pro';
+    const days = tenant.days_remaining ?? 365;
+    const expired =
+      tenant.status === 'expired' ||
+      tenant.status === 'suspended' ||
+      (typeof days === 'number' && days <= 0);
+    return {
+      plan,
+      daysRemaining: days,
+      isExpired: expired,
+    };
+  }, [isAuthenticated, currentUser?.role, currentUser?.tenant, tenantBranding]);
+  const isLoadingSub = isLoadingAuth;
+
+  // Đếm badge sidebar nhẹ bằng 1 query GROUP BY (GET /api/v1/orders/sidebar-counts) thay vì đếm từ list orders toàn cục
+  const { data: sidebarCountsRes } = useQuery({
+    queryKey: ['orders-sidebar-counts', branchId, currentUser?.role],
+    queryFn: () => repairService.getSidebarCounts({ branch_id: branchId }),
+    enabled: isAuthenticated && currentUser?.role !== 'super_admin',
+    staleTime: 30_000,
+  });
+  const sidebarCountsData = sidebarCountsRes?.data ?? sidebarCountsRes ?? null;
 
   // Auth & Role Guard: redirect if unauthenticated or accessing unauthorized portal
   useEffect(() => {
@@ -398,14 +410,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
     }
   };
 
-  const repairsCount = orders.filter((o) => !['Hoàn tất', 'Đã hủy', 'Từ chối sửa'].includes(o.status)).length;
-  const qcCount = orders.filter((o) => o.status === 'Chờ QC').length;
+  const repairsCount = Number(sidebarCountsData?.repairs_count ?? sidebarCountsData?.open ?? 0);
+  const qcCount = Number(sidebarCountsData?.qc_count ?? sidebarCountsData?.waiting_qc ?? 0);
 
   if (isLoadingAuth) {
     return (
       <div className="min-h-screen bg-[#f4f7f5] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 rounded-full border-3 border-[#176b58]/20 border-t-[#176b58] animate-spin" />
+          <div className="w-10 h-10 rounded-full border-[3px] border-[#176b58]/20 border-t-[#176b58] animate-spin" />
           <span className="text-sm font-semibold text-[#516158]">Đang khởi tạo FIXO Repair OS...</span>
         </div>
       </div>
@@ -416,12 +428,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
     return (
       <div className="min-h-screen bg-[#f7faf8] flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-3 border-[#176b58] border-t-transparent rounded-full animate-spin" />
+          <div className="w-8 h-8 border-[3px] border-[#176b58] border-t-transparent rounded-full animate-spin" />
           <p className="text-sm font-medium text-[#4a5e52]">Đang chuyển hướng đến trang đăng nhập...</p>
         </div>
       </div>
     );
   }
+
+  const isPlatformArea = currentUser?.role === 'super_admin' || pathname.startsWith('/platform');
 
   return (
     <div className="min-h-screen bg-[#f4f7f5] text-[#1c302b]">
@@ -458,55 +472,67 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
           searchValue={searchVal}
           onSearchChange={handleTopbarSearchChange}
           onSearchSubmit={handleTopbarSearchSubmit}
+          showSearch={!isPlatformArea}
           unreadCount={unreadCount}
           isNotificationOpen={notificationOpen}
           onOpenNotifications={() => setNotificationOpen((prev) => !prev)}
-          shiftSlot={currentUser?.role !== 'super_admin' ? <ShiftControlWidget /> : undefined}
+          shiftSlot={
+            currentUser?.role === 'admin' || currentUser?.role === 'cskh' ? (
+              <ShiftControlWidget />
+            ) : undefined
+          }
           planBadgeSlot={
             currentUser?.role !== 'super_admin' ? (
-              <button
-                type="button"
-                onClick={() => router.push('/subscription')}
-                title="Quản lý Gói cước & Bản quyền"
-                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border cursor-pointer ${
-                  subInfo?.isExpired
-                    ? 'bg-[#fbefed] text-[#bc5b52] border-[#f5c7c2] hover:bg-[#f8deda]'
-                    : subInfo?.daysRemaining !== null &&
-                      subInfo?.daysRemaining !== undefined &&
-                      subInfo.daysRemaining <= 3
-                    ? 'bg-[#faf3e7] text-[#b77a21] border-[#f4dfc2] hover:bg-[#f4ebd9]'
-                    : subInfo?.plan === 'pro'
-                    ? 'bg-[#f2eff8] text-[#6d5b97] border-[#ded7eb] hover:bg-[#e7e1f2]'
-                    : subInfo?.plan === 'standard'
-                    ? 'bg-[#eaf4ef] text-[#176b58] border-[#cde3d6] hover:bg-[#d6ecdf]'
-                    : 'bg-[#faf3e7] text-[#b77a21] border-[#f4dfc2] hover:bg-[#f4ebd9]'
-                }`}
-              >
+              isLoadingSub ? (
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    subInfo?.isExpired
-                      ? 'bg-[#ef4444]'
-                      : subInfo?.daysRemaining !== null &&
-                        subInfo?.daysRemaining !== undefined &&
-                        subInfo.daysRemaining <= 3
-                      ? 'bg-[#f59e0b] animate-pulse'
-                      : subInfo?.plan === 'pro'
-                      ? 'bg-[#8b5cf6]'
-                      : 'bg-[#10b981]'
-                  }`}
+                  aria-hidden="true"
+                  className="hidden sm:inline-flex items-center h-6 w-14 rounded-full bg-[#f0f3f1] border border-[#e5ece8] animate-pulse shrink-0"
                 />
-                <span>
-                  {subInfo?.isExpired
-                    ? 'Hết hạn bản quyền'
-                    : subInfo?.plan === 'trial'
-                    ? `Trial · Còn ${subInfo?.daysRemaining ?? 90} ngày`
-                    : subInfo?.plan === 'pro'
-                    ? 'Pro'
-                    : typeof subInfo?.daysRemaining === 'number'
-                    ? `Standard · Còn ${subInfo.daysRemaining} ngày`
-                    : 'Standard'}
-                </span>
-              </button>
+              ) : subInfo ? (
+                <button
+                  type="button"
+                  onClick={() => router.push('/subscription')}
+                  title="Quản lý Gói cước & Bản quyền"
+                  className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border cursor-pointer whitespace-nowrap shrink-0 ${
+                    subInfo.isExpired
+                      ? 'bg-[#fbefed] text-[#9e3e36] border-[#f5c7c2] hover:bg-[#f8deda]'
+                      : subInfo.daysRemaining !== null &&
+                        subInfo.daysRemaining !== undefined &&
+                        subInfo.daysRemaining <= 3
+                      ? 'bg-[#faf3e7] text-[#8c5a12] border-[#f4dfc2] hover:bg-[#f4ebd9]'
+                      : subInfo.plan === 'pro'
+                      ? 'bg-[#f2eff8] text-[#5c507b] border-[#ded7eb] hover:bg-[#e7e1f2]'
+                      : subInfo.plan === 'standard'
+                      ? 'bg-[#eaf4ef] text-[#176b58] border-[#cde3d6] hover:bg-[#d6ecdf]'
+                      : 'bg-[#faf3e7] text-[#8c5a12] border-[#f4dfc2] hover:bg-[#f4ebd9]'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      subInfo.isExpired
+                        ? 'bg-[#ef4444]'
+                        : subInfo.daysRemaining !== null &&
+                          subInfo.daysRemaining !== undefined &&
+                          subInfo.daysRemaining <= 3
+                        ? 'bg-[#f59e0b] animate-pulse'
+                        : subInfo.plan === 'pro'
+                        ? 'bg-[#8b5cf6]'
+                        : 'bg-[#10b981]'
+                    }`}
+                  />
+                  <span>
+                    {subInfo.isExpired
+                      ? 'Hết hạn bản quyền'
+                      : subInfo.plan === 'trial'
+                      ? `Trial · Còn ${subInfo.daysRemaining ?? 90} ngày`
+                      : subInfo.plan === 'pro'
+                      ? 'Pro'
+                      : typeof subInfo.daysRemaining === 'number'
+                      ? `Standard · Còn ${subInfo.daysRemaining} ngày`
+                      : 'Standard'}
+                  </span>
+                </button>
+              ) : null
             ) : null
           }
           notificationSlot={
@@ -531,18 +557,20 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
         </main>
       </div>
 
-      {/* Enterprise Logout Confirmation Modal */}
-      <LogoutConfirmModal
-        isOpen={logoutModalOpen}
-        onClose={() => setLogoutModalOpen(false)}
-        onConfirm={handleLogoutConfirm}
-        user={currentUser}
-        branchName={branch}
-        loading={logoutLoading}
-      />
+      {/* Enterprise Logout Confirmation Modal (conditional mount) */}
+      {logoutModalOpen && (
+        <LogoutConfirmModal
+          isOpen={logoutModalOpen}
+          onClose={() => setLogoutModalOpen(false)}
+          onConfirm={handleLogoutConfirm}
+          user={currentUser}
+          branchName={branch}
+          loading={logoutLoading}
+        />
+      )}
 
-      {/* In-App Role-Based Operations Help Center Modal (Store Roles Only) */}
-      {currentUser?.role !== 'super_admin' && (
+      {/* In-App Role-Based Operations Help Center Modal (Store Roles Only, conditional mount) */}
+      {currentUser?.role !== 'super_admin' && helpModalOpen && (
         <HelpCenterModal
           isOpen={helpModalOpen}
           onClose={() => setHelpModalOpen(false)}
@@ -553,8 +581,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children, crumbName = 'Tổn
         />
       )}
 
-      {/* Role-Based Interactive Onboarding Step Tour Modal (Store Roles Only) */}
-      {currentUser?.role !== 'super_admin' && (
+      {/* Role-Based Interactive Onboarding Step Tour Modal (Store Roles Only, conditional mount) */}
+      {currentUser?.role !== 'super_admin' && onboardingModalOpen && (
         <OnboardingTourModal
           isOpen={onboardingModalOpen}
           onClose={() => setOnboardingModalOpen(false)}

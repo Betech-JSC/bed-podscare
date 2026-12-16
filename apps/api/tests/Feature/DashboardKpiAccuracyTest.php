@@ -127,11 +127,7 @@ class DashboardKpiAccuracyTest extends TestCase
         $this->assertArrayHasKey('total_orders', $dataDash);
         $this->assertEquals(2, $dataDash['completed_orders']);
         $this->assertEquals(4, $dataDash['total_orders']);
-
-        $this->assertArrayHasKey('completed_orders', $dataDash['summary']);
-        $this->assertArrayHasKey('total_orders', $dataDash['summary']);
-        $this->assertEquals(2, $dataDash['summary']['completed_orders']);
-        $this->assertEquals(4, $dataDash['summary']['total_orders']);
+        $this->assertArrayNotHasKey('summary', $dataDash);
 
         // 2. Kiểm tra endpoint alias /api/v1/kpi
         $respKpi = $this->actingAs($this->adminUser, 'sanctum')
@@ -142,8 +138,7 @@ class DashboardKpiAccuracyTest extends TestCase
 
         $this->assertEquals(2, $dataKpi['completed_orders']);
         $this->assertEquals(4, $dataKpi['total_orders']);
-        $this->assertEquals(2, $dataKpi['summary']['completed_orders']);
-        $this->assertEquals(4, $dataKpi['summary']['total_orders']);
+        $this->assertArrayNotHasKey('summary', $dataKpi);
     }
 
     /**
@@ -196,7 +191,7 @@ class DashboardKpiAccuracyTest extends TestCase
         // Doanh thu tháng này CHỈ được tính 500.000 từ Đơn 1,
         // Đơn 2 (700.000) có updated_at tháng này nhưng handed_over_at tháng trước nên BẮT BUỘC bị loại trừ!
         $this->assertEquals(500000, $data['monthly_revenue']);
-        $this->assertEquals(500000, $data['summary']['monthly_revenue']);
+        $this->assertArrayNotHasKey('summary', $data);
     }
 
     /**
@@ -316,11 +311,11 @@ class DashboardKpiAccuracyTest extends TestCase
         $this->assertEquals(1, $reconciliation['ready_for_pickup_count']);
         $this->assertEquals(400000, $reconciliation['ready_for_pickup_amount']);
 
-        // Đồng bộ 1-1: summary.active_orders == operational_summary.active_orders == in_workshop_count + ready_for_pickup_count (3 + 1 = 4)
-        $this->assertEquals(4, $data['summary']['active_orders']);
+        // Đồng bộ 1-1: active_orders == operational_summary.active_orders == in_workshop_count + ready_for_pickup_count (3 + 1 = 4)
+        $this->assertEquals(4, $data['active_orders']);
         $this->assertEquals(4, $data['operational_summary']['active_orders']);
         $this->assertEquals(
-            $data['summary']['active_orders'],
+            $data['active_orders'],
             $reconciliation['in_workshop_count'] + $reconciliation['ready_for_pickup_count']
         );
 

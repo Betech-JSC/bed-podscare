@@ -107,8 +107,63 @@ function normalizePaginationParams(
   return Object.keys(cleanParams).length > 0 ? cleanParams : undefined;
 }
 
+export interface InventoryPartOptionItem {
+  id: number;
+  sku: string;
+  name: string;
+  category?: string | null;
+  unit?: string | null;
+  stock_quantity: number;
+  retail_price?: string | number | null;
+  cost_price?: string | number | null;
+}
+
+export interface InventoryPartOptionsParams {
+  branch_id?: number | string;
+  category?: string;
+  q?: string;
+  search?: string;
+  limit?: number;
+}
+
+export interface InventoryDailyDeductionItem {
+  id: string;
+  transaction_id: number;
+  repair_order_id?: number | null;
+  order_code?: string | null;
+  device_name?: string | null;
+  issue_text?: string | null;
+  part_id?: number | null;
+  part_sku?: string | null;
+  part_name?: string | null;
+  quantity: number;
+  unit?: string | null;
+  created_at?: string | null;
+}
+
+export interface InventoryDailySummary {
+  date: string;
+  branch_id?: number | null;
+  export_repair_count: number;
+  total_deducted_qty: number;
+  order_count: number;
+  recent_deductions: InventoryDailyDeductionItem[];
+}
+
 export class InventoryService {
   constructor(private http: HttpClient = defaultHttpClient) {}
+
+  async getPartsOptions(params?: InventoryPartOptionsParams): Promise<any> {
+    return this.http.get('/api/v1/inventory/parts/options', {
+      params: normalizePaginationParams(params as Record<string, string | number | boolean | undefined>),
+    });
+  }
+
+  async getDailySummary(params?: { date?: string; branch_id?: number | string }): Promise<any> {
+    return this.http.get('/api/v1/inventory/daily-summary', {
+      params: normalizePaginationParams(params as Record<string, string | number | boolean | undefined>),
+    });
+  }
 
   async getParts(params?: InventoryPartQueryParams): Promise<any> {
     return this.http.get('/api/v1/inventory/parts', {

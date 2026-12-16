@@ -19,7 +19,7 @@ export const ErrorFallback: React.FC<ErrorFallbackProps> = ({
 }) => {
   return (
     <div
-      className={`flex flex-col items-center justify-center p-8 sm:p-12 text-center rounded-[10px] bg-white border border-[#fbefed] shadow-xs ${className}`}
+      className={`flex flex-col items-center justify-center p-8 sm:p-12 text-center rounded-[10px] bg-white border border-[#fbefed] shadow-card ${className}`}
     >
       <div className="w-12 h-12 rounded-full bg-[#fbefed] text-[#bc5b52] grid place-items-center mb-3">
         <Icon name="alert" size={24} />

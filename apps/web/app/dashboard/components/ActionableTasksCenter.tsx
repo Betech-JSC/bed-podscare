@@ -61,11 +61,11 @@ export const ActionableTasksCenter: React.FC<ActionableTasksCenterProps> = ({
 
   const tabs = [
     { key: 'all' as TabType, label: 'Tất cả', count: totalCount },
-    { key: 'overdue' as TabType, label: 'Quá hạn >24h', count: overdueCount, alert: overdueCount > 0 },
-    { key: 'waiting_approval' as TabType, label: 'Báo giá chờ duyệt', count: waitingApprovalCount },
-    { key: 'waiting_parts' as TabType, label: 'Cần mua linh kiện / Chờ LK', count: waitingPartsCount },
+    { key: 'overdue' as TabType, label: 'Quá hạn', count: overdueCount, alert: overdueCount > 0 },
+    { key: 'waiting_approval' as TabType, label: 'Duyệt báo giá', count: waitingApprovalCount },
+    { key: 'waiting_parts' as TabType, label: 'Chờ linh kiện', count: waitingPartsCount },
     { key: 'qc' as TabType, label: 'Chờ QC', count: qcCount },
-    { key: 'pickup' as TabType, label: 'Chờ khách lấy / Sẵn sàng trả máy', count: pickupCount },
+    { key: 'pickup' as TabType, label: 'Sẵn sàng trả', count: pickupCount },
   ];
 
   const currentItems = useMemo(() => {
@@ -100,30 +100,30 @@ export const ActionableTasksCenter: React.FC<ActionableTasksCenterProps> = ({
   }, [currentItems, safeCurrentPage, pageSize]);
 
   return (
-    <div className="bg-white rounded-[14px] border border-[#e5ece8] p-5 sm:p-6 shadow-xs">
+    <div className="bg-white rounded-[14px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <span className="w-2 h-2 rounded-full bg-[#176b58]" />
             <span className="text-xs font-bold text-[#819089] uppercase tracking-[1px]">
-              ACTION CENTER · TRUNG TÂM TÁC NGHIỆP
+              TRUNG TÂM TÁC NGHIỆP
             </span>
             {isLoading ? (
               <span className="h-5 w-28 rounded-full bg-[#edf5f0] animate-pulse" />
             ) : (
               totalCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#fbefed] text-[#bc5b52] border border-[#f5c7c2]">
-                  {totalCount} việc cần can thiệp
+                  {totalCount} việc cần xử lý
                 </span>
               )
             )}
           </div>
-          <h3 className="font-heading font-bold text-lg text-[#1c302b] m-0">
+          <h3 className="font-heading font-bold text-base sm:text-lg text-[#1c302b] m-0">
             Việc cần xử lý trong ca
           </h3>
           <p className="text-xs text-[#7e8d85] mt-0.5 mb-0">
-            Tập trung các điểm nghẽn tác nghiệp cần xử lý ngay để giải phóng thiết bị, trả máy cho khách và thông suốt quy trình.
+            Các đầu việc ưu tiên cần xử lý ngay để thông suốt quy trình và trả máy đúng hẹn.
           </p>
         </div>
       </div>
@@ -139,7 +139,7 @@ export const ActionableTasksCenter: React.FC<ActionableTasksCenterProps> = ({
               onClick={() => setActiveTab(tab.key)}
               className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-[8px] transition-all cursor-pointer whitespace-nowrap flex-none ${
                 isActive
-                  ? 'bg-[#176b58] text-white font-bold shadow-xs'
+                  ? 'bg-[#176b58] text-white font-bold shadow-card'
                   : 'bg-[#f4f7f5] text-[#55665e] hover:bg-[#e8efeb] font-medium'
               }`}
             >
@@ -148,7 +148,7 @@ export const ActionableTasksCenter: React.FC<ActionableTasksCenterProps> = ({
                 <span className="inline-block w-4 h-3.5 rounded-full bg-current/20 animate-pulse" />
               ) : (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
                     isActive
                       ? 'bg-white/20 text-white font-bold'
                       : tab.alert

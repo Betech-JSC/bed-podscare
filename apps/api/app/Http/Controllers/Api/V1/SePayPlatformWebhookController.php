@@ -50,10 +50,6 @@ class SePayPlatformWebhookController extends Controller
             }
         }
 
-        if (! $headerKey) {
-            $headerKey = $request->input('api_key');
-        }
-
         if (empty($secret) || empty($headerKey) || ! hash_equals((string) $secret, (string) $headerKey)) {
             Log::warning('SePay Webhook unauthorized attempt', [
                 'ip'             => $request->ip(),
@@ -68,6 +64,15 @@ class SePayPlatformWebhookController extends Controller
         }
 
         $payload = $request->all();
+        $transferType = strtolower(trim((string) ($payload['transferType'] ?? '')));
+        if ($transferType !== 'in') {
+            return response()->json([
+                'success' => true,
+                'ignored' => true,
+                'message' => 'Ignored non-inbound transfer.',
+            ], 200);
+        }
+
         $sepayTxId = (string) ($payload['id'] ?? $payload['transaction_id'] ?? '');
         $content = (string) ($payload['content'] ?? $payload['description'] ?? '');
         $transferAmount = (float) ($payload['transferAmount'] ?? $payload['amount'] ?? 0);

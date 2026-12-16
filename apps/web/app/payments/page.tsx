@@ -12,7 +12,6 @@ import {
 import {
   Button,
   StatusTag,
-  FilterBar,
   PaginationBar,
   EmptyState,
   Modal,
@@ -26,6 +25,7 @@ import {
 } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
 import { usePodsCare } from '../providers';
+import { useDebounce } from '../hooks/useDebounce';
 import { VietQrPaymentModal } from '../components/VietQrPaymentModal';
 import { RefundModal } from '../components/RefundModal';
 import { normalizeStatusCode } from '../repairs/fsm';
@@ -38,11 +38,14 @@ interface FormattedPayment {
   customerPhone: string;
   amount: number;
   method: string;
+  methodShort: string;
   methodKey: 'cash' | 'bank_transfer' | 'card_pos' | 'wallet';
   status: string;
   statusType: 'ready' | 'wait' | 'danger' | 'gray';
   receivedBy: string;
   date: string;
+  timePart: string;
+  datePart: string;
   transactionRef?: string;
   rawStatus: string;
 }
@@ -61,11 +64,92 @@ const VIETQR_ACCOUNT_NO = process.env.NEXT_PUBLIC_VIETQR_ACCOUNT_NO || '';
 const VIETQR_ACCOUNT_NAME = process.env.NEXT_PUBLIC_VIETQR_ACCOUNT_NAME || '';
 const VIETQR_TEMPLATE = process.env.NEXT_PUBLIC_VIETQR_TEMPLATE || 'compact2';
 
+const ORDER_STATUS_LABELS: Record<string, string> = {
+  ready_for_return: 'Sẵn sàng trả máy',
+  waiting_pickup: 'Chờ khách nhận',
+  in_repair: 'Đang sửa chữa',
+  waiting_qc: 'Chờ kiểm tra QC',
+  qc_pending: 'Chờ kiểm tra QC',
+  qc_inspecting: 'Đang kiểm tra QC',
+  completed: 'Đã hoàn tất',
+};
+
+const mapOrderStatusLabel = (status?: string): string => {
+  if (!status) return 'Chờ thu tiền';
+  const normalized = normalizeStatusCode(status);
+  return ORDER_STATUS_LABELS[normalized] || ORDER_STATUS_LABELS[status] || 'Chờ thu tiền';
+};
+
+const normalizeMethodKey = (methodKey?: string): 'cash' | 'bank_transfer' | 'card_pos' | 'wallet' => {
+  const key = (methodKey || '').toLowerCase();
+  if (key === 'cash') return 'cash';
+  if (key === 'card_pos' || key === 'card') return 'card_pos';
+  if (key === 'wallet') return 'wallet';
+  return 'bank_transfer';
+};
+
+const mapMethodLabel = (methodKey?: string): string => {
+  switch (normalizeMethodKey(methodKey)) {
+    case 'bank_transfer':
+      return 'Chuyển khoản VietQR';
+    case 'cash':
+      return 'Tiền mặt';
+    case 'card_pos':
+      return 'Thẻ POS';
+    case 'wallet':
+      return 'Ví điện tử';
+    default:
+      return 'Chuyển khoản';
+  }
+};
+
+const mapMethodShortLabel = (methodKey?: string): string => {
+  switch (normalizeMethodKey(methodKey)) {
+    case 'bank_transfer':
+      return 'CK VietQR';
+    case 'cash':
+      return 'Tiền mặt';
+    case 'card_pos':
+      return 'Thẻ POS';
+    case 'wallet':
+      return 'Ví điện tử';
+    default:
+      return 'Chuyển khoản';
+  }
+};
+
+const mapStatusInfo = (rawStatus?: string): { label: string; type: 'ready' | 'wait' | 'danger' | 'gray' } => {
+  switch ((rawStatus || '').toLowerCase()) {
+    case 'completed':
+    case 'paid':
+      return { label: 'Hoàn tất', type: 'ready' };
+    case 'pending':
+      return { label: 'Chờ chuyển khoản', type: 'wait' };
+    case 'refunded':
+      return { label: 'Đã hoàn tiền', type: 'danger' };
+    case 'failed':
+      return { label: 'Thất bại', type: 'danger' };
+    case 'cancelled':
+      return { label: 'Đã hủy', type: 'gray' };
+    default:
+      return { label: 'Chờ xử lý', type: 'wait' };
+  }
+};
+
+const moneyFormatted = (n?: number | string | null): string => {
+  if (n === undefined || n === null || n === '') return '0 ₫';
+  const num = Number(n);
+  const rounded = Number.isNaN(num) ? 0 : Math.round(num);
+  const normalized = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+  return new Intl.NumberFormat('vi-VN').format(normalized) + ' ₫';
+};
+
 export default function PaymentsPage() {
   const { toast } = useToast();
   const { invalidateOrders } = usePodsCare();
   const [payments, setPayments] = useState<FormattedPayment[]>([]);
   const [pendingOrders, setPendingOrders] = useState<PendingOrderOption[]>([]);
+  const [isLoadingPendingOrders, setIsLoadingPendingOrders] = useState(false);
   const [selectedPendingCode, setSelectedPendingCode] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [vietQrModalOpen, setVietQrModalOpen] = useState(false);
@@ -77,6 +161,8 @@ export default function PaymentsPage() {
     amount: number;
   } | null>(null);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending' | 'refunded'>('all');
+  const [methodFilter, setMethodFilter] = useState<'all' | 'bank_transfer' | 'cash' | 'card_pos' | 'wallet'>('all');
   const [selectedDate, setSelectedDate] = useState('');
   const [page, setPage] = useState<number>(1);
   const [perPage, setPerPage] = useState<number | 'all'>(15);
@@ -93,9 +179,11 @@ export default function PaymentsPage() {
     accountName?: string;
   }>({});
 
+  const debouncedSearch = useDebounce(search, 300);
+
   useEffect(() => {
     setPage(1);
-  }, [search, selectedDate]);
+  }, [search, selectedDate, statusFilter, methodFilter]);
 
   useEffect(() => {
     tenantService
@@ -119,28 +207,10 @@ export default function PaymentsPage() {
   const [qrMethod, setQrMethod] = useState<'bank_transfer' | 'cash'>('bank_transfer');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const moneyFormatted = (n: number) =>
-    n ? new Intl.NumberFormat('vi-VN').format(n) + ' ₫' : '0 ₫';
-
-  const mapMethodLabel = (methodKey: string): string => {
-    switch (methodKey) {
-      case 'bank_transfer':
-        return 'VietQR Chuyển khoản';
-      case 'cash':
-        return 'Tiền mặt';
-      case 'card_pos':
-        return 'Thẻ POS';
-      case 'wallet':
-        return 'Ví điện tử';
-      default:
-        return 'Chuyển khoản';
-    }
-  };
-
   const loadPayments = useCallback(async () => {
     setIsLoading(true);
     try {
-      const cleanQuery = sanitizeSearchQuery(search);
+      const cleanQuery = sanitizeSearchQuery(debouncedSearch);
       const params: Record<string, any> = {
         page: perPage === 'all' ? 1 : page,
         per_page: perPage,
@@ -149,12 +219,18 @@ export default function PaymentsPage() {
       if (selectedDate) {
         params.date = selectedDate;
       }
+      if (statusFilter !== 'all') {
+        params.status = statusFilter;
+      }
+      if (methodFilter !== 'all') {
+        params.payment_method = methodFilter;
+      }
       if (cleanQuery) {
         params.q = cleanQuery;
       }
       const res = await paymentService.getPayments(params);
       const raw = res?.data;
-      const list: PaymentItem[] = Array.isArray(raw) ? raw : (raw?.data || []);
+      const list: PaymentItem[] = Array.isArray(raw) ? raw : raw?.data || [];
 
       if (raw && !Array.isArray(raw)) {
         setTotal(Number(raw.total) || list.length);
@@ -175,15 +251,24 @@ export default function PaymentsPage() {
 
       if (Array.isArray(list) && list.length > 0) {
         const mapped: FormattedPayment[] = list.map((p: any) => {
-          const dateStr = p.paid_at || p.created_at
+          const rawTimestamp = p.paid_at || p.created_at;
+          const dateObj = rawTimestamp ? new Date(rawTimestamp) : null;
+          const timePart = dateObj
             ? new Intl.DateTimeFormat('vi-VN', {
                 hour: '2-digit',
                 minute: '2-digit',
+              }).format(dateObj)
+            : '';
+          const datePart = dateObj
+            ? new Intl.DateTimeFormat('vi-VN', {
                 day: '2-digit',
                 month: '2-digit',
                 year: 'numeric',
-              }).format(new Date(p.paid_at || p.created_at))
+              }).format(dateObj)
             : 'Hôm nay';
+          const dateStr = timePart ? `${timePart} ${datePart}` : datePart;
+          const statusInfo = mapStatusInfo(p.status);
+          const normalizedMethod = normalizeMethodKey(p.payment_method);
 
           return {
             id: p.id,
@@ -193,11 +278,16 @@ export default function PaymentsPage() {
             customerPhone: p.repair_order?.customer?.phone || p.customer?.phone || '',
             amount: Number(p.amount) || 0,
             method: mapMethodLabel(p.payment_method),
-            methodKey: p.payment_method,
-            status: p.status === 'refunded' ? 'Đã hoàn tiền' : (p.status === 'completed' || p.status === 'paid') ? 'Hoàn tất' : (p.status === 'pending' ? 'Chờ chuyển khoản' : 'Chờ xử lý'),
-            statusType: p.status === 'refunded' ? 'danger' : (p.status === 'completed' || p.status === 'paid') ? 'ready' : 'wait',
-            receivedBy: p.received_by_user?.name || (p.status === 'pending' ? 'Chờ CSKH duyệt' : 'Hệ thống SePay'),
+            methodShort: mapMethodShortLabel(p.payment_method),
+            methodKey: normalizedMethod,
+            status: statusInfo.label,
+            statusType: statusInfo.type,
+            receivedBy:
+              p.received_by_user?.name ||
+              (p.status === 'pending' ? 'Chờ CSKH duyệt' : 'Hệ thống SePay'),
             date: dateStr,
+            timePart,
+            datePart,
             transactionRef: p.transaction_ref || undefined,
             rawStatus: p.status || 'pending',
           };
@@ -215,7 +305,7 @@ export default function PaymentsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [page, perPage, selectedDate, search]);
+  }, [page, perPage, selectedDate, statusFilter, methodFilter, debouncedSearch]);
 
   const handleConfirmPayment = async (paymentId: number | string, orderCode?: string) => {
     setConfirmingId(paymentId);
@@ -223,7 +313,6 @@ export default function PaymentsPage() {
       await paymentService.confirmPayment(paymentId);
       toast(`Đã xác nhận nhận tiền thành công cho đơn ${orderCode || `#${paymentId}`}!`, 'success');
       await loadPayments();
-      await loadPendingOrders();
       if (invalidateOrders) {
         await invalidateOrders();
       }
@@ -245,19 +334,22 @@ export default function PaymentsPage() {
   };
 
   const loadPendingOrders = useCallback(async () => {
+    setIsLoadingPendingOrders(true);
     try {
       const res = await repairService.getRepairs({
-        per_page: 'all',
-        all: true,
-        date_filter: 'all',
+        statuses: 'ready_for_return,waiting_pickup',
+        unpaid_only: 1,
+        per_page: 50,
       });
       const raw = res?.data;
-      const list = Array.isArray(raw) ? raw : (raw?.data || (Array.isArray(res) ? res : []));
+      const list = Array.isArray(raw) ? raw : raw?.data || (Array.isArray(res) ? res : []);
       if (Array.isArray(list) && list.length > 0) {
         const eligible = list.filter((o: any) => {
           const status = normalizeStatusCode(o.status);
           const isReadyStatus = ['ready_for_return', 'waiting_pickup'].includes(status);
-          const hasPaidPayment = Array.isArray(o.payments) && o.payments.some((p: any) => p.status === 'paid' || p.status === 'completed');
+          const hasPaidPayment =
+            Array.isArray(o.payments) &&
+            o.payments.some((p: any) => p.status === 'paid' || p.status === 'completed');
           return isReadyStatus && !hasPaidPayment;
         });
         const mapped: PendingOrderOption[] = eligible.map((o: any) => ({
@@ -269,21 +361,33 @@ export default function PaymentsPage() {
           price: Number(o.total_price) || Number(o.estimated_price) || 0,
         }));
         setPendingOrders(mapped);
+      } else {
+        setPendingOrders([]);
       }
     } catch (err) {
       console.warn('Could not fetch pending orders for payments:', err);
+    } finally {
+      setIsLoadingPendingOrders(false);
     }
   }, []);
 
   useEffect(() => {
     loadPayments();
-    loadPendingOrders();
-  }, [loadPayments, loadPendingOrders]);
+  }, [loadPayments]);
+
+  // Lazy-load danh sách đơn chờ thanh toán chỉ khi người dùng mở modal Tạo mã VietQR
+  useEffect(() => {
+    if (qrModalOpen) {
+      loadPendingOrders();
+    }
+  }, [qrModalOpen, loadPendingOrders]);
 
   const handleSelectPendingOrder = (orderCode: string) => {
     setSelectedPendingCode(orderCode);
     if (!orderCode) return;
-    const found = pendingOrders.find((o) => o.order_code === orderCode || String(o.id) === orderCode);
+    const found = pendingOrders.find(
+      (o) => o.order_code === orderCode || String(o.id) === orderCode
+    );
     if (found) {
       setQrOrderCode(found.order_code);
       if (found.price > 0) {
@@ -324,7 +428,6 @@ export default function PaymentsPage() {
       } else {
         toast('Tạo phiếu thu thành công', 'success');
         loadPayments();
-        loadPendingOrders();
       }
     } catch (err: any) {
       console.error('Could not create payment on API:', err);
@@ -356,16 +459,26 @@ export default function PaymentsPage() {
 
   const filtered = payments.filter((p) => {
     const q = sanitizeSearchQuery(search).toLowerCase();
-    if (!q) return true;
-    return (
+    const matchQuery =
+      !q ||
       p.paymentCode.toLowerCase().includes(q) ||
       p.orderCode.toLowerCase().includes(q) ||
       p.customerName.toLowerCase().includes(q) ||
       p.customerPhone.toLowerCase().includes(q) ||
       matchesPhoneFlexible(p.customerPhone, q) ||
-      p.method.toLowerCase().includes(q)
-    );
+      p.method.toLowerCase().includes(q);
+    const matchStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'paid'
+        ? p.rawStatus === 'paid' || p.rawStatus === 'completed'
+        : p.rawStatus === statusFilter);
+    const matchMethod = methodFilter === 'all' || p.methodKey === methodFilter;
+    return matchQuery && matchStatus && matchMethod;
   });
+
+  const hasActiveFilters = Boolean(
+    search.trim() || selectedDate || statusFilter !== 'all' || methodFilter !== 'all'
+  );
 
   const effectiveBankId = storeBank.bankCode || VIETQR_BANK_ID;
   const effectiveAccountNo = storeBank.accountNumber || VIETQR_ACCOUNT_NO;
@@ -381,28 +494,30 @@ export default function PaymentsPage() {
 
   return (
     <AppShell crumbName="Thanh toán">
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+      <div className="space-y-5 min-w-0">
+        {/* Header Section */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
             <div className="text-xs font-bold text-[#87958e] uppercase tracking-wider mb-1">
               FINANCE & PAYMENTS
             </div>
-            <h1 className="font-heading font-bold text-2xl text-[#1c302b] m-0">
+            <h1 className="font-heading font-bold text-xl sm:text-2xl text-[#1c302b] m-0">
               Giao dịch & Thanh toán
             </h1>
             <p className="text-sm text-[#85928c] mt-1 mb-0">
               Lịch sử phiếu thu, chuyển khoản VietQR và đối soát sổ sách.
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 w-full sm:w-auto flex-none">
             <Button
               variant="secondary"
               size="md"
-              icon="clock"
+              icon="refresh"
               onClick={() => {
                 loadPayments();
                 toast('Đã làm mới dữ liệu giao dịch', 'info');
               }}
+              className="flex-none whitespace-nowrap justify-center"
             >
               Làm mới
             </Button>
@@ -411,36 +526,30 @@ export default function PaymentsPage() {
               size="md"
               icon="payments"
               onClick={() => setQrModalOpen(true)}
+              className="flex-1 sm:flex-none whitespace-nowrap justify-center"
             >
               Tạo mã VietQR / Thu tiền
             </Button>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center justify-between border-b border-[#e9eeeb] pt-1">
-          <div className="flex items-center gap-4">
-            <span className="pb-3 text-sm font-bold border-b-2 border-[#176b51] text-[#176b51]">
+        {/* Navigation Tabs (giữ 1 điểm điều hướng duy nhất sang Sổ quỹ & Ca trực) */}
+        <div className="flex items-center border-b border-[#e9eeeb] pt-1 overflow-x-auto">
+          <div className="flex items-center gap-5">
+            <span className="pb-3 text-sm font-bold border-b-2 border-[#176b51] text-[#176b51] whitespace-nowrap">
               Giao dịch thanh toán đơn hàng
             </span>
             <Link
               href="/shifts"
-              className="pb-3 text-sm font-bold border-b-2 border-transparent text-[#81908a] hover:text-[#17231f] transition-all"
+              className="pb-3 text-sm font-bold border-b-2 border-transparent text-[#81908a] hover:text-[#17231f] transition-all whitespace-nowrap"
             >
               Sổ quỹ & Ca trực
             </Link>
           </div>
-          <Link
-            href="/shifts"
-            className="text-xs font-semibold text-[#176b51] hover:underline pb-3 flex items-center gap-1"
-          >
-            <span>Mở / Chốt ca & Sổ quỹ chi nhánh</span>
-            <span>→</span>
-          </Link>
         </div>
 
         {/* Financial StatCards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <StatCard
             label="Tổng thực thu"
             value={moneyFormatted(totalAmount)}
@@ -448,22 +557,25 @@ export default function PaymentsPage() {
             foot="Toàn bộ giao dịch"
             periodLabel=""
             trend="neutral"
+            className="min-w-0 [&_.font-heading]:text-lg sm:[&_.font-heading]:text-2xl [&_.font-heading]:tabular-nums [&_.font-heading]:whitespace-nowrap"
           />
           <StatCard
             label="Chuyển khoản VietQR"
             value={moneyFormatted(transferAmount)}
             icon="check"
-            foot={`${transferCount} giao dịch · Xác nhận chuyển khoản tiệm`}
+            foot={`${transferCount} giao dịch · Xác nhận CK`}
             periodLabel=""
             trend="neutral"
+            className="min-w-0 [&_.font-heading]:text-lg sm:[&_.font-heading]:text-2xl [&_.font-heading]:tabular-nums [&_.font-heading]:whitespace-nowrap"
           />
           <StatCard
             label="Tiền mặt tại quầy"
             value={moneyFormatted(cashAmount)}
             icon="money"
-            foot={`${cashCount} phiếu thu · Đã xác nhận thu ngân`}
+            foot={`${cashCount} phiếu thu · Đã xác nhận`}
             periodLabel=""
             trend="neutral"
+            className="min-w-0 [&_.font-heading]:text-lg sm:[&_.font-heading]:text-2xl [&_.font-heading]:tabular-nums [&_.font-heading]:whitespace-nowrap"
           />
           <StatCard
             label="Tổng phiếu thu"
@@ -472,139 +584,301 @@ export default function PaymentsPage() {
             foot="Cập nhật theo thời gian thực"
             periodLabel=""
             trend="neutral"
+            className="min-w-0 [&_.font-heading]:text-lg sm:[&_.font-heading]:text-2xl [&_.font-heading]:tabular-nums [&_.font-heading]:whitespace-nowrap"
           />
         </div>
 
         {/* Payments Table Card */}
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex-1 min-w-[280px]">
-              <FilterBar
-                searchValue={search}
-                onSearchChange={(val) => setSearch(sanitizeInputLive(val))}
-                searchPlaceholder="Tìm theo mã phiếu thu, mã đơn sửa, tên/SĐT khách hoặc phương thức..."
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-card min-w-0">
+          {/* Unified Filter Toolbar (h-9, stack sạch trên Mobile) */}
+          <div className="mb-4 flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#91a098] pointer-events-none">
+                <Icon name="search" size={15} />
+              </span>
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(sanitizeInputLive(e.target.value))}
+                placeholder="Tìm mã phiếu, mã đơn, tên/SĐT khách..."
+                className="w-full h-9 pl-9 pr-3 border border-[#e4eae6] rounded-[8px] text-xs sm:text-sm text-[#2b3a32] bg-white outline-none focus:border-[#75a994] focus:ring-2 focus:ring-[#176b58]/10 transition-all placeholder:text-[#9aa59f]"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#667a70]">Lọc theo ngày:</span>
-              <input
-                type="date"
-                data-testid="payment-date-picker"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="h-9 px-2 text-xs border border-[#d6dfda] rounded-[8px] bg-white text-[#1c302b] outline-none focus:border-[#176b58]"
-              />
-              {selectedDate && (
-                <button
-                  type="button"
-                  data-testid="payment-clear-date-btn"
-                  onClick={() => setSelectedDate('')}
-                  className="text-xs text-[#819089] hover:text-[#e05252] font-semibold underline px-1 cursor-pointer"
-                >
-                  Xóa lọc ngày
-                </button>
-              )}
+
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-center gap-2">
+              <select
+                aria-label="Lọc trạng thái thanh toán"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="h-9 py-1.5 leading-normal px-2.5 text-xs border border-[#d6dfda] rounded-[8px] bg-white text-[#1c302b] outline-none focus:border-[#176b58] cursor-pointer"
+              >
+                <option value="all">Tất cả trạng thái</option>
+                <option value="paid">Hoàn tất</option>
+                <option value="pending">Chờ chuyển khoản</option>
+                <option value="refunded">Đã hoàn tiền</option>
+              </select>
+
+              <select
+                aria-label="Lọc phương thức thanh toán"
+                value={methodFilter}
+                onChange={(e) => setMethodFilter(e.target.value as any)}
+                className="h-9 py-1.5 leading-normal px-2.5 text-xs border border-[#d6dfda] rounded-[8px] bg-white text-[#1c302b] outline-none focus:border-[#176b58] cursor-pointer"
+              >
+                <option value="all">Tất cả phương thức</option>
+                <option value="bank_transfer">Chuyển khoản VietQR</option>
+                <option value="cash">Tiền mặt</option>
+                <option value="card_pos">Thẻ POS</option>
+                <option value="wallet">Ví điện tử</option>
+              </select>
+
+              <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
+                <input
+                  type="date"
+                  data-testid="payment-date-picker"
+                  aria-label="Lọc theo ngày"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="h-9 py-1.5 leading-normal flex-1 sm:flex-none px-2.5 text-xs border border-[#d6dfda] rounded-[8px] bg-white text-[#1c302b] outline-none focus:border-[#176b58]"
+                />
+                {selectedDate && (
+                  <button
+                    type="button"
+                    data-testid="payment-clear-date-btn"
+                    onClick={() => setSelectedDate('')}
+                    className="text-xs text-[#819089] hover:text-[#e05252] font-semibold underline px-1 whitespace-nowrap cursor-pointer"
+                  >
+                    Xóa lọc ngày
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3">
               <div className="w-8 h-8 rounded-full border-2 border-[#176b58]/20 border-t-[#176b58] animate-spin" />
-              <span className="text-xs font-medium text-[#7a8a81]">Đang tải dữ liệu phiếu thu...</span>
+              <span className="text-xs font-medium text-[#7a8a81]">
+                Đang tải dữ liệu phiếu thu...
+              </span>
             </div>
           ) : filtered.length === 0 ? (
             <EmptyState
-              title={search || selectedDate ? 'Không tìm thấy phiếu thu nào' : 'Chưa có phiếu thu nào'}
+              title={hasActiveFilters ? 'Không tìm thấy phiếu thu nào' : 'Chưa có phiếu thu nào'}
               description={
-                search || selectedDate
-                  ? 'Không có bản ghi thanh toán nào khớp với bộ lọc ngày hoặc từ khóa tìm kiếm.'
+                hasActiveFilters
+                  ? 'Không có bản ghi thanh toán nào khớp với bộ lọc hoặc từ khóa tìm kiếm.'
                   : 'Hiện tại chưa có dữ liệu giao dịch hoặc phiếu thu nào được ghi nhận.'
               }
               icon="receipt"
-              actionLabel={search || selectedDate ? 'Xóa bộ lọc' : 'Làm mới'}
+              actionLabel={hasActiveFilters ? 'Xóa bộ lọc' : 'Làm mới'}
               onAction={() => {
-                if (search || selectedDate) {
+                if (hasActiveFilters) {
                   setSearch('');
                   setSelectedDate('');
+                  setStatusFilter('all');
+                  setMethodFilter('all');
                 } else {
                   loadPayments();
                 }
               }}
             />
           ) : (
-            <div className="overflow-x-auto -mx-4 sm:mx-0">
-              <table className="w-full text-left border-collapse min-w-[750px]">
-                <thead>
-                  <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-xs font-bold text-[#9aa59f] uppercase tracking-wider h-9">
-                    <th className="px-3">Mã phiếu thu</th>
-                    <th className="px-3">Mã đơn sửa</th>
-                    <th className="px-3">Khách hàng</th>
-                    <th className="px-3">Phương thức</th>
-                    <th className="px-3">Số tiền</th>
-                    <th className="px-3">Người thu</th>
-                    <th className="px-3">Thời gian</th>
-                    <th className="px-3">Trạng thái</th>
-                    <th className="px-3 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f1f3f2] text-sm">
-                  {filtered.map((p) => (
-                    <tr key={p.id} className="h-12 hover:bg-[#fafcfa] transition-colors">
-                      <td className="px-3 font-mono font-bold text-[#176b58]">{p.paymentCode}</td>
-                      <td className="px-3 font-mono font-medium text-[#2d3d35]">{p.orderCode}</td>
-                      <td className="px-3 font-medium text-[#1c302b]">
-                        <span>{p.customerName}</span>
-                        {p.customerPhone && (
-                          <small className="block text-xs font-mono text-[#6e7e76]">
-                            {p.customerPhone}
-                          </small>
-                        )}
-                      </td>
-                      <td className="px-3 text-[#4d5e56]">
-                        <span className="block font-medium">{p.method}</span>
-                        {p.transactionRef && (
-                          <small className="block text-xs font-mono text-[#8a9690]">
-                            {p.transactionRef}
-                          </small>
-                        )}
-                      </td>
-                      <td className="px-3 font-bold text-[#1c302b]">{moneyFormatted(p.amount)}</td>
-                      <td className="px-3 text-[#708078] text-xs">{p.receivedBy}</td>
-                      <td className="px-3 text-[#8a9690] text-xs">{p.date}</td>
-                      <td className="px-3">
-                        <StatusTag label={p.status} type={p.statusType} />
-                      </td>
-                      <td className="px-3 text-right">
-                        {p.rawStatus === 'pending' ? (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={confirmingId === p.id}
-                            onClick={() => handleConfirmPayment(p.id, p.orderCode)}
-                            className="text-xs font-bold bg-[#176b58] hover:bg-[#0e4b3d] text-white whitespace-nowrap"
-                          >
-                            {confirmingId === p.id ? 'Đang duyệt...' : 'Duyệt đã nhận tiền'}
-                          </Button>
-                        ) : (p.rawStatus === 'completed' || p.rawStatus === 'paid') ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            icon="payments"
-                            data-testid={`refund-payment-btn-${p.id}`}
-                            onClick={() => handleOpenRefund(p)}
-                            className="text-xs font-bold text-[#d9383a] border-[#fecaca] hover:bg-[#fef2f2] whitespace-nowrap"
-                          >
-                            Hoàn tiền
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-[#8a9690] font-medium">—</span>
-                        )}
-                      </td>
+            <>
+              {/* Desktop Table (7 cột gọn gàng, tableW <= parentW trên cả 1280×800 và 1440×900) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs min-[1380px]:text-[13px]">
+                  <thead>
+                    <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-[11px] font-bold text-[#9aa59f] uppercase tracking-wider h-9">
+                      <th className="px-2 min-[1380px]:px-3 whitespace-nowrap">Mã phiếu / Đơn</th>
+                      <th className="px-2 min-[1380px]:px-3 whitespace-nowrap">Khách hàng</th>
+                      <th className="px-2 min-[1380px]:px-3 whitespace-nowrap">Phương thức</th>
+                      <th className="px-2 min-[1380px]:px-3 text-right whitespace-nowrap">Số tiền</th>
+                      <th className="px-2 min-[1380px]:px-3 whitespace-nowrap">Thu / Thời gian</th>
+                      <th className="px-2 min-[1380px]:px-3 whitespace-nowrap">Trạng thái</th>
+                      <th className="px-2 min-[1380px]:px-3 text-right whitespace-nowrap">Thao tác</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#f1f3f2]">
+                    {filtered.map((p) => (
+                      <tr key={p.id} className="hover:bg-[#fafcfa] transition-colors">
+                        <td className="px-2 min-[1380px]:px-3 py-2.5 whitespace-nowrap">
+                          <div className="font-mono font-bold text-[#176b58]">{p.paymentCode}</div>
+                          <Link
+                            href={`/repairs?q=${encodeURIComponent(p.orderCode)}`}
+                            className="inline-block font-mono text-[11px] font-medium text-[#4d5e56] hover:text-[#176b58] hover:underline mt-0.5"
+                            title="Xem đơn sửa chữa liên quan"
+                          >
+                            {p.orderCode}
+                          </Link>
+                        </td>
+                        <td className="px-2 min-[1380px]:px-3 py-2.5 font-medium text-[#1c302b] max-w-[165px]">
+                          <span className="block truncate" title={p.customerName}>
+                            {p.customerName}
+                          </span>
+                          {p.customerPhone && (
+                            <small className="block text-[11px] font-mono text-[#6e7e76] tabular-nums">
+                              {p.customerPhone}
+                            </small>
+                          )}
+                        </td>
+                        <td className="px-2 min-[1380px]:px-3 py-2.5 text-[#4d5e56]">
+                          <span
+                            className="block font-medium whitespace-nowrap"
+                            title={p.method}
+                          >
+                            {p.methodShort}
+                          </span>
+                          {p.transactionRef && (
+                            <small
+                              className="block text-[11px] font-mono text-[#8a9690] max-w-[125px] truncate"
+                              title={p.transactionRef}
+                            >
+                              {p.transactionRef}
+                            </small>
+                          )}
+                        </td>
+                        <td className="px-2 min-[1380px]:px-3 py-2.5 text-right font-mono font-bold text-[#1c302b] whitespace-nowrap tabular-nums">
+                          {moneyFormatted(p.amount)}
+                        </td>
+                        <td className="px-2 min-[1380px]:px-3 py-2.5 whitespace-nowrap leading-snug">
+                          <div
+                            className="text-xs font-medium text-[#54645c] max-w-[140px] truncate"
+                            title={p.receivedBy}
+                          >
+                            {p.receivedBy}
+                          </div>
+                          <div className="text-[11px] text-[#8a9690] tabular-nums mt-0.5">
+                            {p.timePart ? `${p.timePart} · ${p.datePart}` : p.date}
+                          </div>
+                        </td>
+                        <td className="px-2 min-[1380px]:px-3 py-2.5 whitespace-nowrap">
+                          <StatusTag label={p.status} type={p.statusType} />
+                        </td>
+                        <td className="px-2 min-[1380px]:px-3 py-2.5 text-right whitespace-nowrap">
+                          {p.rawStatus === 'pending' ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={confirmingId === p.id}
+                              onClick={() => handleConfirmPayment(p.id, p.orderCode)}
+                              className="text-xs font-bold bg-[#176b58] hover:bg-[#0e4b3d] text-white whitespace-nowrap"
+                            >
+                              {confirmingId === p.id ? 'Đang duyệt...' : 'Duyệt đã nhận tiền'}
+                            </Button>
+                          ) : p.rawStatus === 'completed' || p.rawStatus === 'paid' ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              icon="payments"
+                              data-testid={`refund-payment-btn-${p.id}`}
+                              onClick={() => handleOpenRefund(p)}
+                              className="text-xs font-bold text-[#d9383a] border-[#fecaca] hover:bg-[#fef2f2] whitespace-nowrap"
+                            >
+                              Hoàn tiền
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-[#8a9690] font-medium">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card View (390×844) */}
+              <div className="md:hidden space-y-2.5">
+                {filtered.map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-[10px] border border-[#e5ece8] bg-[#fcfdfc] p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-xs text-[#176b58] truncate">
+                          {p.paymentCode}
+                        </div>
+                        <Link
+                          href={`/repairs?q=${encodeURIComponent(p.orderCode)}`}
+                          className="inline-block font-mono text-[11px] font-medium text-[#4d5e56] hover:text-[#176b58] underline mt-0.5"
+                        >
+                          Đơn: {p.orderCode}
+                        </Link>
+                      </div>
+                      <StatusTag label={p.status} type={p.statusType} />
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-[#f0f3f1]">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#1c302b] truncate">
+                          {p.method}
+                        </div>
+                        {p.transactionRef && (
+                          <div className="text-[11px] font-mono text-[#8a9690] truncate">
+                            {p.transactionRef}
+                          </div>
+                        )}
+                      </div>
+                      <div className="font-mono font-bold text-base text-[#1c302b] tabular-nums whitespace-nowrap">
+                        {moneyFormatted(p.amount)}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 bg-[#f6f8f6] rounded-[8px] p-2.5 text-[11px]">
+                      <div className="min-w-0">
+                        <span className="text-[#81908a] block">Khách hàng</span>
+                        <span className="font-semibold text-[#1c302b] block truncate">
+                          {p.customerName}
+                        </span>
+                        {p.customerPhone && (
+                          <span className="font-mono text-[#6e7e76] tabular-nums block">
+                            {p.customerPhone}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[#81908a] block">Người thu / Thời gian</span>
+                        <span className="font-medium text-[#1c302b] block truncate">
+                          {p.receivedBy}
+                        </span>
+                        <span className="text-[#6e7e76] tabular-nums block">{p.date}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <Link
+                        href={`/repairs?q=${encodeURIComponent(p.orderCode)}`}
+                        className="text-xs font-semibold text-[#176b58] hover:underline whitespace-nowrap"
+                      >
+                        Xem đơn sửa →
+                      </Link>
+
+                      {p.rawStatus === 'pending' ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          disabled={confirmingId === p.id}
+                          onClick={() => handleConfirmPayment(p.id, p.orderCode)}
+                          className="text-xs font-bold bg-[#176b58] hover:bg-[#0e4b3d] text-white whitespace-nowrap"
+                        >
+                          {confirmingId === p.id ? 'Đang duyệt...' : 'Duyệt đã nhận tiền'}
+                        </Button>
+                      ) : p.rawStatus === 'completed' || p.rawStatus === 'paid' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon="payments"
+                          onClick={() => handleOpenRefund(p)}
+                          className="text-xs font-bold text-[#d9383a] border-[#fecaca] hover:bg-[#fef2f2] whitespace-nowrap"
+                        >
+                          Hoàn tiền
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
 
           <PaginationBar
@@ -658,25 +932,32 @@ export default function PaymentsPage() {
               <select
                 value={selectedPendingCode}
                 onChange={(e) => handleSelectPendingOrder(e.target.value)}
-                className="w-full text-xs font-medium px-3 py-2 rounded-[8px] border border-[#d2dcd6] bg-white outline-none focus:border-[#176b58] text-[#1c302b]"
+                disabled={isLoadingPendingOrders}
+                className="w-full h-9 py-1.5 leading-normal text-xs font-medium px-3 rounded-[8px] border border-[#d2dcd6] bg-white outline-none focus:border-[#176b58] text-[#1c302b]"
               >
-                <option value="">-- Chọn đơn chờ thanh toán / thu tiền --</option>
+                <option value="">
+                  {isLoadingPendingOrders
+                    ? 'Đang tải danh sách đơn chờ thanh toán...'
+                    : '-- Chọn đơn chờ thanh toán / thu tiền --'}
+                </option>
                 {pendingOrders.map((o) => (
                   <option key={o.id} value={o.order_code}>
-                    {o.order_code} · {o.customer_name} ({o.device_name}) - {moneyFormatted(o.price)} [{o.status}]
+                    {o.order_code} · {o.customer_name} ({o.device_name}) - {moneyFormatted(o.price)} [{mapOrderStatusLabel(o.status)}]
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-bold text-[#516158] block mb-1">Mã đơn sửa chữa</label>
+                <label className="text-xs font-bold text-[#516158] block mb-1">
+                  Mã đơn sửa chữa
+                </label>
                 <input
                   type="text"
                   value={qrOrderCode}
                   onChange={(e) => setQrOrderCode(e.target.value)}
-                  className="w-full text-xs font-mono font-bold px-3 py-2 rounded-[8px] border border-[#d2dcd6] bg-white outline-none focus:border-[#176b58]"
+                  className="w-full h-9 text-xs font-mono font-bold px-3 rounded-[8px] border border-[#d2dcd6] bg-white outline-none focus:border-[#176b58]"
                 />
               </div>
               <div>
@@ -689,7 +970,7 @@ export default function PaymentsPage() {
               </div>
             </div>
 
-            <div className="flex gap-4 items-center">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
               <label className="text-xs font-bold text-[#516158]">Hình thức:</label>
               <label className="flex items-center gap-1.5 text-xs text-[#2e3e36] cursor-pointer">
                 <input
@@ -711,20 +992,21 @@ export default function PaymentsPage() {
               </label>
             </div>
 
-            {qrMethod === 'bank_transfer' && (
-              !isBankConfigured ? (
+            {qrMethod === 'bank_transfer' &&
+              (!isBankConfigured ? (
                 <div className="p-4 bg-[#fff8eb] border border-[#fde68a] rounded-[10px] text-xs text-[#92400e] space-y-1">
                   <div className="font-bold flex items-center gap-1.5 text-sm text-[#b45309]">
                     <Icon name="alert" size={16} />
                     <span>Chưa cấu hình thông tin ngân hàng VietQR của tiệm</span>
                   </div>
                   <p>
-                    Vui lòng truy cập trang <strong>Cài đặt Thương hiệu & Mẫu in</strong> để cập nhật thông tin ngân hàng (Mã NH, STK, Chủ TK) của cửa hàng để tạo mã VietQR tự động.
+                    Vui lòng truy cập trang <strong>Cài đặt Thương hiệu & Mẫu in</strong> để cập nhật
+                    thông tin ngân hàng (Mã NH, STK, Chủ TK) của cửa hàng để tạo mã VietQR tự động.
                   </p>
                 </div>
               ) : (
                 <div className="p-4 bg-[#f8faf9] border border-[#e2ece6] rounded-[10px] flex flex-col sm:flex-row items-center gap-5">
-                  <div className="bg-white p-2 rounded-lg border border-[#dae5df] shadow-xs flex-none">
+                  <div className="bg-white p-2 rounded-lg border border-[#dae5df] shadow-card flex-none">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={vietQrUrl}
@@ -740,42 +1022,47 @@ export default function PaymentsPage() {
                       Ngân hàng: <b>{effectiveBankId}</b>
                     </div>
                     <div>
-                      Số tài khoản: <b className="font-mono text-sm text-[#1c302b]">{effectiveAccountNo}</b>
+                      Số tài khoản:{' '}
+                      <b className="font-mono text-sm text-[#1c302b]">{effectiveAccountNo}</b>
                     </div>
                     <div>
                       Chủ tài khoản: <b>{effectiveAccountName || 'CỬA HÀNG'}</b>
                     </div>
                     <div>
-                      Số tiền: <b className="text-sm text-[#176b58]">{moneyFormatted(qrAmount)}</b>
+                      Số tiền:{' '}
+                      <b className="text-sm text-[#176b58] tabular-nums whitespace-nowrap">
+                        {moneyFormatted(qrAmount)}
+                      </b>
                     </div>
                     <div>
-                      Nội dung CK: <b className="font-mono bg-[#eaf4ef] text-[#176b58] px-1.5 py-0.5 rounded">{qrOrderCode}</b>
+                      Nội dung CK:{' '}
+                      <b className="font-mono bg-[#eaf4ef] text-[#176b58] px-1.5 py-0.5 rounded">
+                        {qrOrderCode}
+                      </b>
                     </div>
                     <div className="text-xs text-[#7e8d85] pt-1">
-                      Tiền chuyển trực tiếp vào tài khoản tiệm. CSKH bấm Duyệt đã nhận tiền để hoàn tất.
+                      Tiền chuyển trực tiếp vào tài khoản tiệm. CSKH bấm Duyệt đã nhận tiền để hoàn
+                      tất.
                     </div>
                   </div>
                 </div>
-              )
-            )}
+              ))}
           </div>
         </Modal>
 
-        {activeVietQrPayment && (
+        {vietQrModalOpen && activeVietQrPayment && (
           <VietQrPaymentModal
             isOpen={vietQrModalOpen}
             onClose={() => {
               setVietQrModalOpen(false);
               setActiveVietQrPayment(null);
               loadPayments();
-              loadPendingOrders();
             }}
             paymentId={activeVietQrPayment.paymentId}
             orderCode={activeVietQrPayment.orderCode}
             amount={activeVietQrPayment.amount}
             onSuccess={() => {
               loadPayments();
-              loadPendingOrders();
               if (invalidateOrders) {
                 invalidateOrders();
               }
@@ -783,18 +1070,19 @@ export default function PaymentsPage() {
           />
         )}
 
-        <RefundModal
-          isOpen={refundModalOpen}
-          onClose={() => {
-            setRefundModalOpen(false);
-            setRefundTargetPayment(null);
-          }}
-          payment={refundTargetPayment}
-          onSuccess={() => {
-            loadPayments();
-            loadPendingOrders();
-          }}
-        />
+        {refundModalOpen && (
+          <RefundModal
+            isOpen={refundModalOpen}
+            onClose={() => {
+              setRefundModalOpen(false);
+              setRefundTargetPayment(null);
+            }}
+            payment={refundTargetPayment}
+            onSuccess={() => {
+              loadPayments();
+            }}
+          />
+        )}
       </div>
     </AppShell>
   );

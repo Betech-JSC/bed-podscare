@@ -59,7 +59,15 @@ export const CloseShiftModal: React.FC<CloseShiftModalProps> = ({
   }, [actualCash, carriedOverCash]);
 
   const moneyFormatted = (val: number) => {
-    return new Intl.NumberFormat('vi-VN').format(Math.round(val)) + ' ₫';
+    const rounded = Math.round(Number(val) || 0);
+    const normalized = Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+    return new Intl.NumberFormat('vi-VN').format(normalized) + ' ₫';
+  };
+
+  const formatSignedMoney = (val: number, sign: '+' | '-') => {
+    const rounded = Math.round(Number(val) || 0);
+    if (rounded === 0) return '0 ₫';
+    return `${sign}${new Intl.NumberFormat('vi-VN').format(Math.abs(rounded))} ₫`;
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -177,16 +185,16 @@ export const CloseShiftModal: React.FC<CloseShiftModalProps> = ({
             <div className="text-[10px] font-bold text-[#81908a] uppercase tracking-[0.8px]">
               Thu tiền mặt
             </div>
-            <div className="font-semibold text-xs text-[#28805e] mt-1 font-mono">
-              +{moneyFormatted(systemCashIn)}
+            <div className="font-semibold text-xs text-[#28805e] mt-1 font-mono tabular-nums whitespace-nowrap">
+              {formatSignedMoney(systemCashIn, '+')}
             </div>
           </div>
           <div>
             <div className="text-[10px] font-bold text-[#81908a] uppercase tracking-[0.8px]">
               Chi tiền mặt
             </div>
-            <div className="font-semibold text-xs text-[#bc5b52] mt-1 font-mono">
-              -{moneyFormatted(systemCashOut)}
+            <div className="font-semibold text-xs text-[#bc5b52] mt-1 font-mono tabular-nums whitespace-nowrap">
+              {formatSignedMoney(systemCashOut, '-')}
             </div>
           </div>
           <div>

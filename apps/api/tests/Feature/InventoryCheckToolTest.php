@@ -39,7 +39,7 @@ class InventoryCheckToolTest extends TestCase
 
         Config::set('services.telegram.bot_token', 'test_bot_token_phase4');
         Config::set('services.telegram.bot_username', 'PodsCareNotifyBot');
-        Config::set('services.telegram.webhook_secret', '');
+        Config::set('services.telegram.webhook_secret', 'test_telegram_webhook_secret');
         Config::set('services.gemini.base_url', 'http://127.0.0.1:20128/v1');
         Config::set('services.gemini.api_key', '9router-local');
         Config::set('services.gemini.model', 'podscare-ai');
@@ -346,7 +346,7 @@ class InventoryCheckToolTest extends TestCase
             return Http::response(['ok' => true], 200);
         });
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 94001,
             'message'   => [
                 'message_id' => 401,

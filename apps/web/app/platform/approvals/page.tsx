@@ -245,7 +245,7 @@ export default function PlatformApprovalsPage() {
               return (
                 <div
                   key={store.id}
-                  className="bg-white rounded-[12px] border border-[#e5ece8] p-5 shadow-xs flex flex-col justify-between"
+                  className="bg-white rounded-[12px] border border-[#e5ece8] p-5 shadow-card flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3 mb-3">
@@ -316,7 +316,7 @@ export default function PlatformApprovalsPage() {
           </div>
         )}
         {!loading && stores.length > 0 && (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] px-4 pb-3.5 shadow-xs">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] px-4 pb-3.5 shadow-card">
             <PaginationBar
               testIdPrefix="platform-approvals"
               itemLabel="hồ sơ chờ duyệt"

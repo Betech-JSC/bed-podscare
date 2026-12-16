@@ -43,7 +43,7 @@ class TelegramTechTopicDispatchTest extends TestCase
 
         Config::set('services.telegram.bot_token', 'test_bot_token_ktv_topic');
         Config::set('services.telegram.bot_username', 'PodsCareNotifyBot');
-        Config::set('services.telegram.webhook_secret', '');
+        Config::set('services.telegram.webhook_secret', 'test_telegram_webhook_secret');
         Config::set('services.telegram.frontend_url', 'http://localhost:3010');
 
         $this->tenant = Tenant::create([
@@ -143,7 +143,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         $this->assertStringStartsWith('ktv_', $token);
 
         // KTV gõ /start <token> bên trong Topic 456 của nhóm Telegram -100987654321
-        $webhookRes = $this->postJson('/api/v1/webhooks/telegram', [
+        $webhookRes = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 50001,
             'message'   => [
                 'message_id'        => 88,
@@ -373,7 +373,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         ]);
 
         // KTV 1 bấm [✅ Nhận đơn] trong Topic 101
-        $cbRes1 = $this->postJson('/api/v1/webhooks/telegram', [
+        $cbRes1 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id'      => 60001,
             'callback_query' => [
                 'id'      => 'cb_accept_tech1',
@@ -415,7 +415,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         $this->assertStringNotContainsString('500.000', $editedMessages[302]['text']);
 
         // KTV 2 cố bấm [✅ Nhận đơn] sau khi KTV 1 đã nhận -> không bị ghi đè
-        $cbRes2 = $this->postJson('/api/v1/webhooks/telegram', [
+        $cbRes2 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id'      => 60002,
             'callback_query' => [
                 'id'      => 'cb_accept_tech2_late',
@@ -510,7 +510,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         ]);
 
         // Bước 1: KTV 1 bấm [❌ Không nhận] -> chưa phải 100% nên chưa bắn cảnh báo Admin
-        $this->postJson('/api/v1/webhooks/telegram', [
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id'      => 70001,
             'callback_query' => [
                 'id'      => 'cb_reject_tech1',
@@ -534,7 +534,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         ]);
 
         // Bước 2: KTV 2 (KTV cuối cùng của chi nhánh) cũng bấm [❌ Không nhận] -> Phát cảnh báo cho Admin & CSKH!
-        $this->postJson('/api/v1/webhooks/telegram', [
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id'      => 70002,
             'callback_query' => [
                 'id'      => 'cb_reject_tech2',
@@ -640,7 +640,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         ]);
 
         // Chế độ 1: Gõ lệnh /doncuatoi trong Topic 101
-        $this->postJson('/api/v1/webhooks/telegram', [
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 80001,
             'message'   => [
                 'message_id'        => 901,
@@ -652,7 +652,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         ])->assertStatus(200);
 
         // Chế độ 2: Gõ lệnh /tracuu PC0104112699 trong Topic 101
-        $this->postJson('/api/v1/webhooks/telegram', [
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 80002,
             'message'   => [
                 'message_id'        => 902,
@@ -749,7 +749,7 @@ class TelegramTechTopicDispatchTest extends TestCase
             'connected_at'      => now(),
         ]);
 
-        $this->postJson('/api/v1/webhooks/telegram', [
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90001,
             'message'   => [
                 'message_id' => 1001,
@@ -775,7 +775,7 @@ class TelegramTechTopicDispatchTest extends TestCase
             'is_active'         => true,
         ]);
 
-        $this->postJson('/api/v1/webhooks/telegram', [
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90002,
             'message'   => [
                 'message_id' => 1002,
@@ -789,7 +789,7 @@ class TelegramTechTopicDispatchTest extends TestCase
         $this->assertNull($pendingKtv->telegram_chat_id);
 
         // Khi KTV Hùng mở trên thiết bị/tài khoản Telegram riêng (chat_id 7770001) -> Kết nối 1-1 độc lập thành công!
-        $this->postJson('/api/v1/webhooks/telegram', [
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 90003,
             'message'   => [
                 'message_id' => 1003,

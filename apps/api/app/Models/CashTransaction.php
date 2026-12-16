@@ -36,6 +36,23 @@ class CashTransaction extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (CashTransaction $tx): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $tx->tenant_id !== null ? (int) $tx->tenant_id : null,
+                ['kpi', 'shift']
+            );
+        });
+
+        static::deleted(function (CashTransaction $tx): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $tx->tenant_id !== null ? (int) $tx->tenant_id : null,
+                ['kpi', 'shift']
+            );
+        });
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);

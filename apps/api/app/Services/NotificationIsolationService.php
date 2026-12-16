@@ -187,21 +187,25 @@ class NotificationIsolationService
     {
         $perPage = max(1, min(200, (int) ($filters['per_page'] ?? 20)));
 
-        $query = Notification::query()
+        $baseQuery = Notification::query();
+        $this->applyVisibilityScope($baseQuery, $user, $filters);
+        $this->applyReadJoin($baseQuery, $user);
+
+        // Clone baseQuery trước khi áp is_read filter để đếm unread mà không gọi lại applyVisibilityScope / Branch::exists()
+        $unreadQuery = clone $baseQuery;
+        $this->applyReadFilter($unreadQuery, $user, false);
+
+        $query = $baseQuery
             ->with([
                 'repairOrder:id,order_code,status,customer_id',
                 'user:id,name,role',
                 'branch:id,name',
+            ])
+            ->select([
+                'notifications.*',
+                'nr.id as user_read_id',
+                'nr.read_at as user_read_at',
             ]);
-
-        $this->applyVisibilityScope($query, $user, $filters);
-        $this->applyReadJoin($query, $user);
-
-        $query->select([
-            'notifications.*',
-            'nr.id as user_read_id',
-            'nr.read_at as user_read_at',
-        ]);
 
         if (array_key_exists('is_read', $filters) && $filters['is_read'] !== null && $filters['is_read'] !== '') {
             $parsedIsRead = filter_var($filters['is_read'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
@@ -219,7 +223,7 @@ class NotificationIsolationService
         );
 
         $data = $paginator->toArray();
-        $data['unread_count'] = $this->countUnread($user, $filters);
+        $data['unread_count'] = $user ? (int) $unreadQuery->count('notifications.id') : 0;
 
         return $data;
     }

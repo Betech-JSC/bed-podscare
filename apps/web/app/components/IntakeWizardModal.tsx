@@ -358,8 +358,18 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
   initialCustomerPhone,
 }) => {
   const { toast } = useToast();
-  const { categories, deviceProfiles, addOrder, currentUser, tenantBranding, branch, branchId, branches } =
-    usePodsCare();
+  const {
+    categories,
+    deviceProfiles,
+    addOrder,
+    currentUser,
+    tenantBranding,
+    branch,
+    branchId,
+    branches,
+    ensureBranches,
+    ensureDeviceCatalog,
+  } = usePodsCare();
   const { printReceipt, currentFormat, setFormat, isPrinting: isSilentPrinting } = useSilentPrint();
   const [printModalOpen, setPrintModalOpen] = useState(false);
 
@@ -370,6 +380,8 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      void ensureBranches();
+      void ensureDeviceCatalog();
       if (initialIntakeType) {
         setOrderType(initialIntakeType);
       } else if (defaultOrderType) {
@@ -382,7 +394,15 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
         setPhone(initialCustomerPhone);
       }
     }
-  }, [isOpen, initialIntakeType, defaultOrderType, initialCustomerName, initialCustomerPhone]);
+  }, [
+    isOpen,
+    ensureBranches,
+    ensureDeviceCatalog,
+    initialIntakeType,
+    defaultOrderType,
+    initialCustomerName,
+    initialCustomerPhone,
+  ]);
 
   const contentTopRef = useRef<HTMLDivElement>(null);
 
@@ -640,7 +660,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
   const { data: cachedCskhUsers } = useQuery({
     queryKey: ['intake-cskh-users'],
     queryFn: async () => {
-      const res: any = await userService.getUsers({ role: 'cskh', is_active: true, per_page: 'all', all: true });
+      const res: any = await userService.getOptions({ role: 'cskh', is_active: true, limit: 200 });
       const raw = res?.data;
       const list: UserRecord[] = Array.isArray(raw) ? raw : (raw?.data || []);
       return Array.isArray(list) ? list : [];
@@ -1696,14 +1716,10 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
         onClose={handleModalClose}
         maxWidth="xl"
         eyebrow="CSKH · TIẾP NHẬN THIẾT BỊ"
-        title="Phiếu tiếp nhận sửa chữa (Intake Workstation)"
-        subtitle="Thu thập thông tin nhanh qua POS Quick Console (1 màn hình) hoặc Quy trình 5 bước."
+        title="Phiếu tiếp nhận sửa chữa"
         headerExtra={
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-[#81908a] uppercase tracking-wider">
-                Chế độ giao diện tiếp nhận:
-              </span>
+          <div className="space-y-2">
+            <div className="flex items-center justify-end">
               <div className="inline-flex rounded-[8px] bg-[#f6f8f6] p-0.5 border border-[#e9eeeb]">
                 <button
                   type="button"
@@ -1727,7 +1743,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
                       : 'text-[#5c6964] hover:text-[#17231f]'
                   }`}
                 >
-                  POS Quick Console (1 màn hình)
+                  POS Quick Console
                 </button>
               </div>
             </div>
@@ -2153,7 +2169,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
                 return (
                   <section
                     key={dev.id}
-                    className="bg-white p-5 rounded-[10px] border border-[#e5ece8] shadow-2xs relative"
+                    className="bg-white p-5 rounded-[10px] border border-[#e5ece8] shadow-sm relative"
                   >
                     <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#f0f3f1]">
                       <h3 className="font-heading font-bold text-sm text-[#1c302b] flex items-center gap-2">
@@ -2255,7 +2271,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
                               }}
                               className={`p-2.5 rounded-[9px] border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
                                 isSelected
-                                  ? 'bg-[#eaf4ef] border-[#176b58] ring-2 ring-[#176b58]/20 text-[#176b58] font-bold shadow-xs'
+                                  ? 'bg-[#eaf4ef] border-[#176b58] ring-2 ring-[#176b58]/20 text-[#176b58] font-bold shadow-card'
                                   : 'bg-[#fafcfa] border-[#d8e2dc] text-[#33443d] hover:bg-[#f3f7f5] hover:border-[#b2cdc0]'
                               }`}
                             >
@@ -2321,7 +2337,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
                                   onClick={() => handleSelectWatchSizeForDevice(size, devIdx)}
                                   className={`px-3 py-1.5 rounded-[8px] text-xs font-bold border transition-all cursor-pointer ${
                                     isSizeSelected
-                                      ? 'bg-[#176b58] text-white border-[#176b58] shadow-xs ring-2 ring-[#176b58]/20'
+                                      ? 'bg-[#176b58] text-white border-[#176b58] shadow-card ring-2 ring-[#176b58]/20'
                                       : 'bg-white text-[#243830] border-[#cfe2d8] hover:bg-[#eaf4ef] hover:border-[#176b58]'
                                   }`}
                                 >
@@ -2665,7 +2681,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
                         onClick={() => setActiveDeviceIndexStep3(idx)}
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                           isActive
-                            ? 'bg-[#176b58] text-white shadow-xs'
+                            ? 'bg-[#176b58] text-white shadow-card'
                             : 'bg-[#f4f7f5] text-[#42524a] hover:bg-[#eaf2ed] border border-[#dbe4df]'
                         }`}
                       >
@@ -2738,7 +2754,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
                         onClick={() => setActiveDeviceIndexStep4(idx)}
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                           isActive
-                            ? 'bg-[#176b58] text-white shadow-xs'
+                            ? 'bg-[#176b58] text-white shadow-card'
                             : 'bg-[#f4f7f5] text-[#42524a] hover:bg-[#eaf2ed] border border-[#dbe4df]'
                         }`}
                       >
@@ -2878,7 +2894,7 @@ export const IntakeWizardModal: React.FC<IntakeWizardModalProps> = ({
                       onClick={() => setWarrantyMonths(m)}
                       className={`py-2 px-3 rounded-[8px] text-xs font-bold border transition-all cursor-pointer ${
                         warrantyMonths === m
-                          ? 'bg-[#176b58] text-white border-[#176b58] shadow-xs'
+                          ? 'bg-[#176b58] text-white border-[#176b58] shadow-card'
                           : 'bg-[#f4f7f5] text-[#405249] border-[#d8e3dc] hover:bg-[#eaf4ef]'
                       }`}
                     >

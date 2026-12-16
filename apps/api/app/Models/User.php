@@ -60,6 +60,19 @@ class User extends Authenticatable
         ];
     }
 
+    protected static function booted(): void
+    {
+        $invalidate = static function (User $user): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $user->tenant_id !== null ? (int) $user->tenant_id : null,
+                ['kpi', 'saas', 'platform']
+            );
+        };
+
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);

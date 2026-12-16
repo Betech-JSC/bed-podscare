@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Modal, Button, Icon, useToast } from '@podscare/ui';
-import { supplierService, type Supplier } from '@podscare/api-client';
+import { defaultHttpClient, supplierService, type Supplier } from '@podscare/api-client';
 
 export interface PartSelectItem {
   id?: number | string;
@@ -33,12 +33,14 @@ export const CreateGoodsReceiptModal: React.FC<CreateGoodsReceiptModalProps> = (
   isOpen,
   onClose,
   onSuccess,
-  suppliers,
-  parts,
+  suppliers: propSuppliers,
+  parts: propParts,
   drawerBalance,
   onCheckDrawer,
 }) => {
   const { toast } = useToast();
+  const [lazySuppliers, setLazySuppliers] = useState<Supplier[]>([]);
+  const [lazyParts, setLazyParts] = useState<PartSelectItem[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [receiptSupplierId, setReceiptSupplierId] = useState<number | string>('');
   const [receiptItems, setReceiptItems] = useState<
@@ -49,27 +51,81 @@ export const CreateGoodsReceiptModal: React.FC<CreateGoodsReceiptModalProps> = (
   const [receiptPaymentMethod, setReceiptPaymentMethod] = useState<'cash' | 'bank_transfer'>('cash');
   const [receiptNotes, setReceiptNotes] = useState('');
 
+  // Wave 1: Lazy-load options từ /suppliers/options & /inventory/parts/options chỉ khi mở modal
   useEffect(() => {
-    if (isOpen) {
-      if (suppliers.length > 0 && !receiptSupplierId) {
-        setReceiptSupplierId(suppliers[0].id);
+    if (!isOpen) return;
+    let cancelled = false;
+
+    const loadOptions = async () => {
+      try {
+        const [supRes, partsRes]: any[] = await Promise.all([
+          defaultHttpClient.get('/api/v1/suppliers/options', {
+            params: { is_active: true, limit: 200 },
+          }),
+          defaultHttpClient.get('/api/v1/inventory/parts/options', {
+            params: { limit: 200 },
+          }),
+        ]);
+        if (cancelled) return;
+        const supList = Array.isArray(supRes?.data)
+          ? supRes.data
+          : Array.isArray(supRes?.data?.data)
+          ? supRes.data.data
+          : [];
+        const partsList = Array.isArray(partsRes?.data)
+          ? partsRes.data
+          : Array.isArray(partsRes?.data?.data)
+          ? partsRes.data.data
+          : [];
+        if (supList.length > 0) setLazySuppliers(supList);
+        if (partsList.length > 0) setLazyParts(partsList);
+      } catch {
+        // Fallback sang props nếu có
       }
-      const initialPart = parts[0];
-      const initialCost = Number(initialPart?.cost_price ?? initialPart?.costPrice) || 0;
-      setReceiptItems([
-        {
-          part_id: Number(initialPart?.id) || 0,
-          quantity: 1,
-          unit_price: initialCost,
-        },
-      ]);
-      setReceiptDiscount('0');
-      setReceiptPaidAmount('0');
-      setReceiptPaymentMethod('cash');
-      setReceiptNotes('');
-      onCheckDrawer?.();
+    };
+
+    loadOptions();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  const suppliers = lazySuppliers.length > 0 ? lazySuppliers : propSuppliers;
+  const parts = lazyParts.length > 0 ? lazyParts : propParts;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setReceiptDiscount('0');
+    setReceiptPaidAmount('0');
+    setReceiptPaymentMethod('cash');
+    setReceiptNotes('');
+    onCheckDrawer?.();
+  }, [isOpen, onCheckDrawer]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (suppliers.length > 0 && !receiptSupplierId) {
+      setReceiptSupplierId(suppliers[0].id);
     }
-  }, [isOpen, suppliers, parts, receiptSupplierId, onCheckDrawer]);
+  }, [isOpen, suppliers, receiptSupplierId]);
+
+  useEffect(() => {
+    if (!isOpen || parts.length === 0) return;
+    setReceiptItems((prev) => {
+      if (prev.length === 1 && prev[0].part_id === 0) {
+        const initialPart = parts[0];
+        const initialCost = Number(initialPart?.cost_price ?? initialPart?.costPrice) || 0;
+        return [
+          {
+            part_id: Number(initialPart?.id) || 0,
+            quantity: 1,
+            unit_price: initialCost,
+          },
+        ];
+      }
+      return prev;
+    });
+  }, [isOpen, parts]);
 
   const handleAddReceiptItem = () => {
     const defaultPart = parts[0];
@@ -173,7 +229,7 @@ export const CreateGoodsReceiptModal: React.FC<CreateGoodsReceiptModalProps> = (
         notes: receiptNotes.trim() || undefined,
       });
 
-      toast('Tạo phiếu nhập kho và cập nhật giá vốn MAC thành công!', 'success');
+      toast('Tạo phiếu nhập kho và cập nhật giá vốn bình quân thành công!', 'success');
       onClose();
       onSuccess?.();
     } catch (err: any) {
@@ -188,7 +244,7 @@ export const CreateGoodsReceiptModal: React.FC<CreateGoodsReceiptModalProps> = (
       isOpen={isOpen}
       onClose={onClose}
       title="Lập phiếu nhập kho linh kiện chính quy"
-      eyebrow="GOODS RECEIPT & MAC VALUATION"
+      eyebrow="PHIẾU NHẬP KHO & GIÁ VỐN"
       maxWidth="lg"
     >
       <form onSubmit={handleSubmitReceipt} className="space-y-4">
@@ -247,9 +303,9 @@ export const CreateGoodsReceiptModal: React.FC<CreateGoodsReceiptModalProps> = (
             {receiptItems.map((item, idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-2.5 bg-white p-2.5 rounded-[8px] border border-[#e2e8e5]"
+                className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white p-2.5 rounded-[8px] border border-[#e2e8e5]"
               >
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <select
                     value={item.part_id}
                     onChange={(e) => handleItemChange(idx, 'part_id', e.target.value)}
@@ -267,41 +323,43 @@ export const CreateGoodsReceiptModal: React.FC<CreateGoodsReceiptModalProps> = (
                   </select>
                 </div>
 
-                <div className="w-20">
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="SL"
-                    value={item.quantity}
-                    onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-[6px] border border-[#cde2d6] text-xs text-center font-bold"
-                  />
-                </div>
+                <div className="flex items-center gap-2 sm:contents">
+                  <div className="w-20 shrink-0">
+                    <input
+                      type="number"
+                      min={1}
+                      placeholder="SL"
+                      value={item.quantity}
+                      onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-[6px] border border-[#cde2d6] text-xs text-center font-bold tabular-nums"
+                    />
+                  </div>
 
-                <div className="w-32">
-                  <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    placeholder="Đơn giá nhập"
-                    value={item.unit_price}
-                    onChange={(e) => handleItemChange(idx, 'unit_price', e.target.value)}
-                    className="w-full px-2 py-1.5 rounded-[6px] border border-[#cde2d6] text-xs text-right font-semibold"
-                  />
-                </div>
+                  <div className="flex-1 sm:flex-none sm:w-32">
+                    <input
+                      type="number"
+                      min={0}
+                      step={1000}
+                      placeholder="Đơn giá nhập"
+                      value={item.unit_price}
+                      onChange={(e) => handleItemChange(idx, 'unit_price', e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-[6px] border border-[#cde2d6] text-xs text-right font-semibold tabular-nums"
+                    />
+                  </div>
 
-                <div className="w-28 text-right font-bold text-xs text-[#1c302b] font-mono">
-                  {formatMoney(item.quantity * item.unit_price)}
-                </div>
+                  <div className="sm:w-28 text-right font-bold text-xs text-[#1c302b] font-mono whitespace-nowrap tabular-nums">
+                    {formatMoney(item.quantity * item.unit_price)}
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleRemoveReceiptItem(idx)}
-                  className="text-[#bc5b52] hover:text-[#9c3f37] p-1 transition-colors"
-                  title="Xóa dòng"
-                >
-                  <Icon name="close" size={16} />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveReceiptItem(idx)}
+                    className="text-[#bc5b52] hover:text-[#9c3f37] p-1 transition-colors shrink-0"
+                    title="Xóa dòng"
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -377,7 +435,7 @@ export const CreateGoodsReceiptModal: React.FC<CreateGoodsReceiptModalProps> = (
             Hủy bỏ
           </Button>
           <Button variant="primary" type="submit" loading={isSubmitting}>
-            Xác nhận nhập kho & tính MAC
+            Xác nhận nhập kho
           </Button>
         </div>
       </form>

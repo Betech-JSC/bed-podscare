@@ -73,7 +73,7 @@ export const ShiftCashbookSnapshot: React.FC<ShiftCashbookSnapshotProps> = ({
 
   return (
     <div
-      className={`rounded-[14px] border p-5 sm:p-6 shadow-xs flex flex-col justify-between transition-all ${
+      className={`rounded-[14px] border p-4 sm:p-5 shadow-card flex flex-col justify-between transition-all ${
         hasActiveShift
           ? 'bg-white border-[#e5ece8]'
           : 'bg-[#fcfaf5] border-[#ebd9bd]'
@@ -89,7 +89,7 @@ export const ShiftCashbookSnapshot: React.FC<ShiftCashbookSnapshotProps> = ({
               }`}
             />
             <span className="text-xs font-bold text-[#819089] uppercase tracking-[1px]">
-              KHU VỰC F · CA TRỰC & SỔ QUÝ
+              CA TRỰC & SỔ QUỸ
             </span>
           </div>
 
@@ -168,7 +168,7 @@ export const ShiftCashbookSnapshot: React.FC<ShiftCashbookSnapshotProps> = ({
             {/* 2 Chỉ số tài chính trọng yếu */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {/* Tiền mặt trong két */}
-              <div className="p-3 bg-white rounded-[9px] border border-[#cbe1d5] shadow-2xs">
+              <div className="p-3 bg-white rounded-[9px] border border-[#cbe1d5] shadow-sm">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#176b58]">
                     Tiền mặt trong két
@@ -186,7 +186,7 @@ export const ShiftCashbookSnapshot: React.FC<ShiftCashbookSnapshotProps> = ({
               </div>
 
               {/* Doanh thu VietQR trong ca */}
-              <div className="p-3 bg-white rounded-[9px] border border-[#cadce6] shadow-2xs">
+              <div className="p-3 bg-white rounded-[9px] border border-[#cadce6] shadow-sm">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#356d8a]">
                     VietQR trong ca
@@ -269,7 +269,7 @@ export const ShiftCashbookSnapshot: React.FC<ShiftCashbookSnapshotProps> = ({
           <button
             type="button"
             onClick={() => router.push('/shifts')}
-            className="w-full py-2 px-3 bg-[#176b58] hover:bg-[#125846] text-white text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+            className="w-full py-2 px-3 bg-[#176b58] hover:bg-[#125846] text-white text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-card"
           >
             <span>Vào sổ quỹ / Chốt ca</span>
             <Icon name="arrow" size={13} />
@@ -278,7 +278,7 @@ export const ShiftCashbookSnapshot: React.FC<ShiftCashbookSnapshotProps> = ({
           <button
             type="button"
             onClick={() => router.push('/shifts')}
-            className="w-full py-2 px-3 bg-[#b77a21] hover:bg-[#9a6416] text-white text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+            className="w-full py-2 px-3 bg-[#b77a21] hover:bg-[#9a6416] text-white text-xs font-bold rounded-[8px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-card"
           >
             <Icon name="plus" size={13} />
             <span>Mở ca làm việc ngay</span>

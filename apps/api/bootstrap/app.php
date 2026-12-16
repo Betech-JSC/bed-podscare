@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ['middleware' => ['api', 'auth:sanctum']],
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trustProxies(at: '*');
+
         $middleware->redirectGuestsTo(
             fn (Request $request) => ($request->is('api/*') || $request->is('broadcasting/*') || $request->expectsJson())
                 ? null

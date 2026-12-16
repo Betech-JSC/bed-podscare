@@ -50,7 +50,14 @@ export class HttpClient {
   public getToken(): string | null {
     if (this.token) return this.token;
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('podscare_token');
+      const stored = localStorage.getItem('podscare_token');
+      if (stored) return stored;
+      if (typeof document !== 'undefined' && document.cookie) {
+        const match = document.cookie.match(/(?:^|;\s*)(?:podscare_session_token|podscare_token)=([^;]+)/);
+        if (match && match[1]) {
+          return decodeURIComponent(match[1]);
+        }
+      }
     }
     return null;
   }
@@ -132,10 +139,15 @@ export class HttpClient {
 
       if (!response.ok) {
         let errorData: unknown;
-        try {
-          errorData = await response.json();
-        } catch {
-          errorData = await response.text();
+        const rawText = await response.text().catch(() => '');
+        if (rawText) {
+          try {
+            errorData = JSON.parse(rawText);
+          } catch {
+            errorData = rawText;
+          }
+        } else {
+          errorData = '';
         }
 
         if (response.status === 401) {

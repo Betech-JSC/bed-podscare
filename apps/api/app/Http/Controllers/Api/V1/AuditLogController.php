@@ -65,7 +65,24 @@ class AuditLogController extends Controller
         if ($request->boolean('with_auditable')) {
             $relations[] = 'auditable';
         }
-        $query = AuditLog::with($relations)->latest('id');
+        $query = AuditLog::with($relations)
+            ->select([
+                'id',
+                'tenant_id',
+                'user_id',
+                'user_name',
+                'action',
+                'auditable_type',
+                'auditable_id',
+                'details',
+                'ip_address',
+                'channel',
+                'metadata',
+                'created_at',
+                'updated_at',
+            ])
+            ->selectRaw('CASE WHEN old_values IS NOT NULL OR new_values IS NOT NULL THEN 1 ELSE 0 END AS has_diff')
+            ->latest('id');
 
         // Cho phép Super Admin lọc trực tiếp theo tenant_id của gian hàng
         if ($user->role === 'super_admin' && $request->filled('tenant_id')) {
@@ -207,8 +224,22 @@ class AuditLogController extends Controller
         // Phân quyền tenant
         $this->applyTenantScope($query, $user);
 
+        $castHasDiff = static function ($item) {
+            $item->setAttribute('has_diff', (bool) $item->getAttribute('has_diff'));
+
+            $rawMeta = $item->getAttribute('metadata');
+            if (is_array($rawMeta)) {
+                $compactMeta = array_intersect_key($rawMeta, array_flip(['device_summary', 'user_agent', 'role']));
+                $item->setAttribute('metadata', ! empty($compactMeta) ? $compactMeta : null);
+            } else {
+                $item->setAttribute('metadata', null);
+            }
+
+            return $item;
+        };
+
         if ($request->boolean('all') || $request->input('per_page') === 'all') {
-            $items = $query->limit(1000)->get();
+            $items = $query->limit(1000)->get()->map($castHasDiff);
             $total = $items->count();
 
             return $this->success([
@@ -227,8 +258,9 @@ class AuditLogController extends Controller
             ], 'Lấy danh sách nhật ký hoạt động thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', $request->input('limit', 15))));
+        $perPage = max(1, min(100, (int) $request->input('per_page', $request->input('limit', 15))));
         $logs = $query->paginate($perPage);
+        $logs->setCollection($logs->getCollection()->map($castHasDiff));
 
         return $this->success($logs, 'Lấy danh sách nhật ký hoạt động thành công.');
     }

@@ -434,7 +434,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
     <div
       role="dialog"
       aria-labelledby={headingId}
-      className={`absolute right-0 top-full mt-2 w-[440px] sm:w-[460px] max-w-[calc(100vw-24px)] bg-white rounded-[12px] border border-[#e5ece8] shadow-[0_24px_60px_rgba(20,40,30,0.18)] z-50 overflow-hidden flex flex-col font-sans text-[#17231f] animate-in fade-in zoom-in-95 duration-150 ${className}`}
+      className={`fixed left-3 right-3 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[420px] max-w-[calc(100vw-24px)] bg-white rounded-[12px] border border-[#e5ece8] shadow-[0_24px_60px_rgba(20,40,30,0.18)] z-50 overflow-hidden flex flex-col font-sans text-[#17231f] animate-in fade-in zoom-in-95 duration-150 ${className}`}
     >
       {/* 1. Header Tinh chỉnh (Calm Jade & Warm Ivory) */}
       <div className="p-3.5 sm:p-4 border-b border-[#e9eeeb] bg-[#f6f8f6] flex items-center justify-between gap-3">
@@ -451,14 +451,14 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
                 {isPlatformMode ? 'Thông báo Nền tảng' : 'Thông báo vận hành'}
               </h3>
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#faf3e7] text-[#b77a21] border border-[#f3e3ca] shrink-0 whitespace-nowrap">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#faf3e7] text-[#8c5a12] border border-[#f3e3ca] shrink-0 whitespace-nowrap">
                   {unreadCount} mới
                 </span>
               )}
             </div>
             <div className="flex items-center gap-1.5 mt-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#176b51] animate-pulse shrink-0" />
-              <p className="text-[11px] text-[#758780] m-0 font-medium whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#176b51] shrink-0" />
+              <p className="text-[11px] text-[#5c6b65] m-0 font-medium whitespace-nowrap truncate">
                 {isPlatformMode
                   ? 'Giám sát Gian hàng & Gói cước SaaS'
                   : 'Kênh Socket thời gian thực'}
@@ -472,7 +472,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full text-[#81908a] hover:bg-[#e9eeeb] hover:text-[#17231f] grid place-items-center transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-full text-[#5c6b65] hover:bg-[#e9eeeb] hover:text-[#17231f] grid place-items-center transition-colors cursor-pointer"
             aria-label="Đóng bảng thông báo"
           >
             <Icon name="close" size={14} />
@@ -499,7 +499,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
               <span>{tab.label}</span>
               {tab.count !== undefined && (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] leading-tight ${
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] leading-tight ${
                     isActive
                       ? 'bg-[#10583f] text-white font-semibold'
                       : 'bg-white text-[#55655f] border border-[#e0e6e2]'
@@ -584,7 +584,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
               >
                 {/* Semantic Icon Box */}
                 <div
-                  className={`w-8.5 h-8.5 rounded-[9px] grid place-items-center shrink-0 ${
+                  className={`w-9 h-9 rounded-[9px] grid place-items-center shrink-0 ${
                     isUnread ? visual.unreadIconClass : visual.readIconClass
                   }`}
                 >
@@ -655,17 +655,14 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
       </div>
 
       {/* 4. Footer Info */}
-      <div className="p-3 px-4 bg-[#f6f8f6] border-t border-[#e9eeeb] flex items-center justify-between text-[11px] text-[#758780]">
+      <div className="p-3 px-4 bg-[#f6f8f6] border-t border-[#e9eeeb] flex items-center justify-between text-[11px] text-[#5c6b65]">
         <div className="flex items-center gap-2">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#176b51] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#176b51]" />
-          </span>
+          <span className="inline-flex rounded-full h-2 w-2 bg-[#176b51] shrink-0" />
           <span className="font-medium text-[#17231f]">
             {isPlatformMode ? 'FIXO Platform Center' : 'FIXO Realtime Dispatch'}
           </span>
         </div>
-        <span className="text-[10px] text-[#81908a]">
+        <span className="text-[10px] text-[#5c6b65]">
           {isPlatformMode ? 'Gian hàng & Thanh toán SaaS' : 'Vòng đời đơn hàng & SLA'}
         </span>
       </div>

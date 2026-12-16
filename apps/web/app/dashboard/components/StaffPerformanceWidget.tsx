@@ -227,15 +227,15 @@ export const StaffPerformanceWidget: React.FC<StaffPerformanceWidgetProps> = ({
   };
 
   return (
-    <div className={`bg-white rounded-[14px] border border-[#e5ece8] p-5 sm:p-6 shadow-xs flex flex-col justify-between ${className}`}>
+    <div className={`bg-white rounded-[14px] border border-[#e5ece8] p-4 sm:p-5 shadow-card flex flex-col justify-between min-w-0 ${className}`}>
       {/* Header */}
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <span className="w-2 h-2 rounded-full bg-[#176b58]" />
               <span className="text-xs font-bold text-[#819089] uppercase tracking-[1px]">
-                KHU VỰC D · HIỆU SUẤT NHÂN SỰ
+                HIỆU SUẤT NHÂN SỰ
               </span>
               {isStaffLoading ? (
                 <span
@@ -248,7 +248,7 @@ export const StaffPerformanceWidget: React.FC<StaffPerformanceWidgetProps> = ({
                 </span>
               )}
             </div>
-            <h3 className="font-heading font-bold text-lg text-[#1c302b] m-0">
+            <h3 className="font-heading font-bold text-base sm:text-lg text-[#1c302b] m-0">
               Bảng theo dõi năng suất & chất lượng
             </h3>
             <p className="text-xs text-[#7e8d85] mt-0.5 mb-0">
@@ -263,7 +263,7 @@ export const StaffPerformanceWidget: React.FC<StaffPerformanceWidgetProps> = ({
               icon="rotate"
               disabled={isStaffLoading}
               onClick={() => refetch()}
-              className="text-xs"
+              className="text-xs whitespace-nowrap"
             >
               {isStaffLoading ? 'Đang tải...' : 'Làm mới'}
             </Button>
@@ -319,13 +319,13 @@ export const StaffPerformanceWidget: React.FC<StaffPerformanceWidgetProps> = ({
             onClick={() => setActiveTab('technicians')}
             className={`px-3.5 py-1.5 rounded-[8px] text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'technicians'
-                ? 'bg-[#176b58] text-white shadow-xs'
+                ? 'bg-[#176b58] text-white shadow-card'
                 : 'bg-white text-[#566861] border border-[#d9e3dd] hover:bg-[#f2f6f4]'
             }`}
           >
             <span>Kỹ thuật viên</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'technicians' ? 'bg-white/20 text-white' : 'bg-[#eef3f0] text-[#176b58]'
               }`}
             >
@@ -342,13 +342,13 @@ export const StaffPerformanceWidget: React.FC<StaffPerformanceWidgetProps> = ({
             onClick={() => setActiveTab('cskh')}
             className={`px-3.5 py-1.5 rounded-[8px] text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'cskh'
-                ? 'bg-[#176b58] text-white shadow-xs'
+                ? 'bg-[#176b58] text-white shadow-card'
                 : 'bg-white text-[#566861] border border-[#d9e3dd] hover:bg-[#f2f6f4]'
             }`}
           >
             <span>CSKH / Tiếp nhận</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'cskh' ? 'bg-white/20 text-white' : 'bg-[#eef3f0] text-[#176b58]'
               }`}
             >
@@ -400,177 +400,243 @@ export const StaffPerformanceWidget: React.FC<StaffPerformanceWidgetProps> = ({
               Chưa có dữ liệu phân công kỹ thuật viên trong khoảng thời gian này.
             </div>
           ) : (
-            <div className="overflow-x-auto -mx-5 sm:mx-0">
-              <table className="w-full text-left border-collapse min-w-[740px]">
-                <thead>
-                  <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-xs font-bold text-[#809088] uppercase tracking-wider h-9">
-                    <th
-                      data-testid="sort-tech-name"
-                      onClick={() => handleTechSort('name')}
-                      className="px-4 cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Kỹ thuật viên</span>
-                      {renderSortIcon(techSortKey === 'name', techSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-tech-total_orders"
-                      onClick={() => handleTechSort('total_orders')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Đơn phụ trách</span>
-                      {renderSortIcon(techSortKey === 'total_orders', techSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-tech-completed"
-                      onClick={() => handleTechSort('completed')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Đã sửa xong</span>
-                      {renderSortIcon(techSortKey === 'completed', techSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-tech-warranty_rate"
-                      onClick={() => handleTechSort('warranty_rate')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Tỷ lệ bảo hành</span>
-                      {renderSortIcon(techSortKey === 'warranty_rate', techSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-tech-qc_pass_rate"
-                      onClick={() => handleTechSort('qc_pass_rate')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Tỷ lệ QC</span>
-                      {renderSortIcon(techSortKey === 'qc_pass_rate', techSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-tech-avg_processing_time_minutes"
-                      onClick={() => handleTechSort('avg_processing_time_minutes')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Xử lý TB</span>
-                      {renderSortIcon(techSortKey === 'avg_processing_time_minutes', techSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-tech-revenue_generated"
-                      onClick={() => handleTechSort('revenue_generated')}
-                      className="px-4 text-right cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Doanh thu tạo ra</span>
-                      {renderSortIcon(techSortKey === 'revenue_generated', techSortDir)}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f1f3f2] text-xs">
-                  {pagedTechnicians.map((tech, idx) => {
-                    const formattedRev = moneyFormatted(tech.revenue_generated, tech.revenue_generated_formatted);
-                    const qcRate = tech.qc_pass_rate;
-                    const warrantyRate = getTechWarrantyRate(tech);
+            <>
+              {/* Mobile Compact Cards */}
+              <div className="md:hidden space-y-2.5">
+                {pagedTechnicians.map((tech, idx) => {
+                  const formattedRev = moneyFormatted(tech.revenue_generated, tech.revenue_generated_formatted);
+                  const qcRate = tech.qc_pass_rate;
+                  const warrantyRate = getTechWarrantyRate(tech);
 
-                    return (
-                      <tr key={tech.id || idx} className="h-13 hover:bg-[#fafcfa] transition-colors">
-                        <td className="px-4">
-                          <div className="flex items-center gap-2.5">
-                            <Avatar initials={tech.name} variant={(idx % 4) as any} size="sm" />
-                            <div>
-                              <div className="font-bold text-[#1c302b]">{tech.name}</div>
-                              <div className="text-[11px] text-[#7e8d85] flex items-center gap-1.5">
-                                <span>{tech.branch_name || 'Chi nhánh'}</span>
-                                {tech.rework_needed > 0 && (
-                                  <span className="text-[#bc5b52] font-semibold">
-                                    · {tech.rework_needed} đơn sửa lại
-                                  </span>
-                                )}
-                              </div>
+                  return (
+                    <div
+                      key={`mob-tech-${tech.id || idx}`}
+                      className="p-3 rounded-[10px] border border-[#e9eeeb] bg-[#fafbfa] space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Avatar initials={tech.name} variant={(idx % 4) as any} size="sm" />
+                          <div className="min-w-0">
+                            <div className="font-bold text-xs text-[#1c302b] truncate">{tech.name}</div>
+                            <div className="text-[11px] text-[#7e8d85] truncate">
+                              {tech.branch_name || 'Chi nhánh'}
                             </div>
                           </div>
-                        </td>
-
-                        <td className="px-3 text-center">
-                          <span className="font-heading font-bold text-sm text-[#1c302b]">
-                            {tech.total_orders}
+                        </div>
+                        {formattedRev !== null ? (
+                          <span className="font-heading font-bold text-xs text-[#176b58] tabular-nums whitespace-nowrap">
+                            {formattedRev}
                           </span>
-                          <span className="text-[10px] text-[#7e8d85] block">
-                            {tech.in_repair ? `${tech.in_repair} đang làm` : 'đơn'}
-                          </span>
-                        </td>
-
-                        <td className="px-3 text-center">
-                          <span className="font-heading font-bold text-sm text-[#176b58]">
-                            {tech.completed}
-                          </span>
-                          <span className="text-[10px] text-[#7e8d85] block">hoàn tất</span>
-                        </td>
-
-                        <td className="px-3 text-center">
+                        ) : (
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[11px] ${
-                              warrantyRate === 0
-                                ? 'bg-[#eaf5ef] text-[#28805e]'
-                                : warrantyRate <= 5
-                                ? 'bg-[#faf3e7] text-[#b77a21]'
-                                : 'bg-[#fbefed] text-[#bc5b52]'
-                            }`}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] bg-[#f0f3f1] text-[#77847e] font-mono text-[11px] select-none flex-none"
+                            title="Chỉ Quản lý mới có quyền xem doanh thu nhân sự"
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                            {tech.warranty_rate_formatted || `${warrantyRate}%`}
+                            <Icon name="lock" size={12} className="text-[#81908a]" />
+                            <span>••••••</span>
                           </span>
-                        </td>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-[#e9eeeb] text-center">
+                        <div>
+                          <div className="text-[10px] text-[#7e8d85]">Phụ trách</div>
+                          <div className="font-heading font-bold text-xs text-[#1c302b] tabular-nums">{tech.total_orders}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-[#7e8d85]">Hoàn tất</div>
+                          <div className="font-heading font-bold text-xs text-[#176b58] tabular-nums">{tech.completed}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-[#7e8d85]">Bảo hành</div>
+                          <div className="font-bold text-xs text-[#28805e] tabular-nums">
+                            {tech.warranty_rate_formatted || `${warrantyRate}%`}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-[#7e8d85]">QC / TB</div>
+                          <div className="font-bold text-xs text-[#2d3d35] tabular-nums">
+                            {qcRate !== null && qcRate !== undefined ? `${qcRate}%` : tech.avg_processing_time_formatted || '—'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-                        <td className="px-3 text-center">
-                          {qcRate !== null && qcRate !== undefined ? (
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto max-w-full rounded-[10px] border border-[#f0f3f1]">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#f0f3f1] bg-[#fafbfa] text-[11px] font-bold text-[#809088] uppercase tracking-wide leading-tight">
+                      <th
+                        data-testid="sort-tech-name"
+                        onClick={() => handleTechSort('name')}
+                        className="px-2.5 py-2.5 cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Kỹ thuật viên</span>
+                        {renderSortIcon(techSortKey === 'name', techSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-tech-total_orders"
+                        onClick={() => handleTechSort('total_orders')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Đơn phụ trách</span>
+                        {renderSortIcon(techSortKey === 'total_orders', techSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-tech-completed"
+                        onClick={() => handleTechSort('completed')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Đã sửa xong</span>
+                        {renderSortIcon(techSortKey === 'completed', techSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-tech-warranty_rate"
+                        onClick={() => handleTechSort('warranty_rate')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Tỷ lệ bảo hành</span>
+                        {renderSortIcon(techSortKey === 'warranty_rate', techSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-tech-qc_pass_rate"
+                        onClick={() => handleTechSort('qc_pass_rate')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Tỷ lệ QC</span>
+                        {renderSortIcon(techSortKey === 'qc_pass_rate', techSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-tech-avg_processing_time_minutes"
+                        onClick={() => handleTechSort('avg_processing_time_minutes')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Xử lý TB</span>
+                        {renderSortIcon(techSortKey === 'avg_processing_time_minutes', techSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-tech-revenue_generated"
+                        onClick={() => handleTechSort('revenue_generated')}
+                        className="px-2.5 py-2.5 text-right cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Doanh thu tạo ra</span>
+                        {renderSortIcon(techSortKey === 'revenue_generated', techSortDir)}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f1f3f2] text-xs">
+                    {pagedTechnicians.map((tech, idx) => {
+                      const formattedRev = moneyFormatted(tech.revenue_generated, tech.revenue_generated_formatted);
+                      const qcRate = tech.qc_pass_rate;
+                      const warrantyRate = getTechWarrantyRate(tech);
+
+                      return (
+                        <tr key={tech.id || idx} className="hover:bg-[#fafcfa] transition-colors">
+                          <td className="px-2.5 py-2.5">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Avatar initials={tech.name} variant={(idx % 4) as any} size="sm" />
+                              <div className="min-w-0">
+                                <div className="font-bold text-[#1c302b] truncate max-w-[130px]">{tech.name}</div>
+                                <div className="text-[11px] text-[#7e8d85] flex items-center gap-1 truncate max-w-[130px]">
+                                  <span className="truncate">{tech.branch_name || 'Chi nhánh'}</span>
+                                  {tech.rework_needed > 0 && (
+                                    <span className="text-[#bc5b52] font-semibold flex-none">
+                                      · {tech.rework_needed} sửa lại
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-2 py-2.5 text-center tabular-nums">
+                            <span className="font-heading font-bold text-sm text-[#1c302b]">
+                              {tech.total_orders}
+                            </span>
+                            <span className="text-[10px] text-[#7e8d85] block">
+                              {tech.in_repair ? `${tech.in_repair} làm` : 'đơn'}
+                            </span>
+                          </td>
+
+                          <td className="px-2 py-2.5 text-center tabular-nums">
+                            <span className="font-heading font-bold text-sm text-[#176b58]">
+                              {tech.completed}
+                            </span>
+                            <span className="text-[10px] text-[#7e8d85] block">xong</span>
+                          </td>
+
+                          <td className="px-2 py-2.5 text-center">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[11px] ${
-                                qcRate >= 95
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-bold text-[11px] tabular-nums whitespace-nowrap ${
+                                warrantyRate === 0
                                   ? 'bg-[#eaf5ef] text-[#28805e]'
-                                  : qcRate >= 80
+                                  : warrantyRate <= 5
                                   ? 'bg-[#faf3e7] text-[#b77a21]'
                                   : 'bg-[#fbefed] text-[#bc5b52]'
                               }`}
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                              {qcRate}%
+                              {tech.warranty_rate_formatted || `${warrantyRate}%`}
                             </span>
-                          ) : (
-                            <span className="text-[#81908a]">—</span>
-                          )}
-                          {tech.qc_total ? (
-                            <span className="text-[10px] text-[#7e8d85] block mt-0.5">
-                              {tech.qc_passed}/{tech.qc_total} lượt
-                            </span>
-                          ) : null}
-                        </td>
+                          </td>
 
-                        <td className="px-3 text-center">
-                          <span className="font-medium text-[#2d3d35]">
-                            {tech.avg_processing_time_formatted || '—'}
-                          </span>
-                          <span className="text-[10px] text-[#7e8d85] block">/ máy</span>
-                        </td>
+                          <td className="px-2 py-2.5 text-center">
+                            {qcRate !== null && qcRate !== undefined ? (
+                              <span
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-bold text-[11px] tabular-nums whitespace-nowrap ${
+                                  qcRate >= 95
+                                    ? 'bg-[#eaf5ef] text-[#28805e]'
+                                    : qcRate >= 80
+                                    ? 'bg-[#faf3e7] text-[#b77a21]'
+                                    : 'bg-[#fbefed] text-[#bc5b52]'
+                                }`}
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                {qcRate}%
+                              </span>
+                            ) : (
+                              <span className="text-[#81908a]">—</span>
+                            )}
+                            {tech.qc_total ? (
+                              <span className="text-[10px] text-[#7e8d85] block mt-0.5 tabular-nums">
+                                {tech.qc_passed}/{tech.qc_total}
+                              </span>
+                            ) : null}
+                          </td>
 
-                        <td className="px-4 text-right">
-                          {formattedRev !== null ? (
-                            <span className="font-heading font-bold text-sm text-[#176b58]">
-                              {formattedRev}
+                          <td className="px-2 py-2.5 text-center whitespace-nowrap">
+                            <span className="font-medium text-[#2d3d35] tabular-nums">
+                              {tech.avg_processing_time_formatted || '—'}
                             </span>
-                          ) : (
-                            /* Zero-Trust RBAC Masking: Hiển thị mặt nạ bảo mật kèm icon lock */
-                            <span
-                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[6px] bg-[#f0f3f1] text-[#77847e] font-mono text-xs select-none"
-                              title="Chỉ Quản lý mới có quyền xem doanh thu nhân sự"
-                            >
-                              <Icon name="lock" size={12} className="text-[#81908a]" />
-                              <span>••••••</span>
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            <span className="text-[10px] text-[#7e8d85] block">/ máy</span>
+                          </td>
+
+                          <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
+                            {formattedRev !== null ? (
+                              <span className="font-heading font-bold text-xs text-[#176b58] tabular-nums">
+                                {formattedRev}
+                              </span>
+                            ) : (
+                              /* Zero-Trust RBAC Masking: Hiển thị mặt nạ bảo mật kèm icon lock */
+                              <span
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[6px] bg-[#f0f3f1] text-[#77847e] font-mono text-xs select-none"
+                                title="Chỉ Quản lý mới có quyền xem doanh thu nhân sự"
+                              >
+                                <Icon name="lock" size={12} className="text-[#81908a]" />
+                                <span>••••••</span>
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         ) : (
           /* TAB 2: CSKH / TIẾP NHẬN */
@@ -579,129 +645,188 @@ export const StaffPerformanceWidget: React.FC<StaffPerformanceWidgetProps> = ({
               Chưa có dữ liệu tiếp nhận của nhân sự CSKH trong khoảng thời gian này.
             </div>
           ) : (
-            <div className="overflow-x-auto -mx-5 sm:mx-0">
-              <table className="w-full text-left border-collapse min-w-[680px]">
-                <thead>
-                  <tr className="border-y border-[#f0f3f1] bg-[#fafbfa] text-xs font-bold text-[#809088] uppercase tracking-wider h-9">
-                    <th
-                      data-testid="sort-cskh-name"
-                      onClick={() => handleCskhSort('name')}
-                      className="px-4 cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Nhân sự CSKH</span>
-                      {renderSortIcon(cskhSortKey === 'name', cskhSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-cskh-orders_created_count"
-                      onClick={() => handleCskhSort('orders_created_count')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Đơn tiếp nhận</span>
-                      {renderSortIcon(cskhSortKey === 'orders_created_count', cskhSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-cskh-orders_completed_count"
-                      onClick={() => handleCskhSort('orders_completed_count')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Đã hoàn tất</span>
-                      {renderSortIcon(cskhSortKey === 'orders_completed_count', cskhSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-cskh-conversion_rate"
-                      onClick={() => handleCskhSort('conversion_rate')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Tỷ lệ chốt</span>
-                      {renderSortIcon(cskhSortKey === 'conversion_rate', cskhSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-cskh-efficiency"
-                      onClick={() => handleCskhSort('efficiency')}
-                      className="px-3 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Hiệu suất</span>
-                      {renderSortIcon(cskhSortKey === 'efficiency', cskhSortDir)}
-                    </th>
-                    <th
-                      data-testid="sort-cskh-revenue_generated"
-                      onClick={() => handleCskhSort('revenue_generated')}
-                      className="px-4 text-right cursor-pointer select-none hover:text-[#176b58] transition-colors"
-                    >
-                      <span>Doanh thu tiếp nhận</span>
-                      {renderSortIcon(cskhSortKey === 'revenue_generated', cskhSortDir)}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f1f3f2] text-xs">
-                  {pagedCskhStaff.map((staff, idx) => {
-                    const formattedRev = moneyFormatted(staff.revenue_generated, staff.revenue_generated_formatted);
-                    const convRate = staff.conversion_rate;
+            <>
+              {/* Mobile Compact Cards */}
+              <div className="md:hidden space-y-2.5">
+                {pagedCskhStaff.map((staff, idx) => {
+                  const formattedRev = moneyFormatted(staff.revenue_generated, staff.revenue_generated_formatted);
+                  const convRate = staff.conversion_rate;
 
-                    return (
-                      <tr key={staff.id || idx} className="h-13 hover:bg-[#fafcfa] transition-colors">
-                        <td className="px-4">
-                          <div className="flex items-center gap-2.5">
-                            <Avatar initials={staff.name} variant={(idx % 4) as any} size="sm" />
-                            <div>
-                              <div className="font-bold text-[#1c302b]">{staff.name}</div>
-                              <div className="text-[11px] text-[#7e8d85]">
-                                {staff.branch_name || 'Chi nhánh quầy'}
-                              </div>
+                  return (
+                    <div
+                      key={`mob-cskh-${staff.id || idx}`}
+                      className="p-3 rounded-[10px] border border-[#e9eeeb] bg-[#fafbfa] space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Avatar initials={staff.name} variant={(idx % 4) as any} size="sm" />
+                          <div className="min-w-0">
+                            <div className="font-bold text-xs text-[#1c302b] truncate">{staff.name}</div>
+                            <div className="text-[11px] text-[#7e8d85] truncate">
+                              {staff.branch_name || 'Chi nhánh quầy'}
                             </div>
                           </div>
-                        </td>
-
-                        <td className="px-3 text-center">
-                          <span className="font-heading font-bold text-sm text-[#1c302b]">
-                            {staff.orders_created_count}
+                        </div>
+                        {formattedRev !== null ? (
+                          <span className="font-heading font-bold text-xs text-[#176b58] tabular-nums whitespace-nowrap">
+                            {formattedRev}
                           </span>
-                          <span className="text-[10px] text-[#7e8d85] block">tiếp nhận</span>
-                        </td>
-
-                        <td className="px-3 text-center">
-                          <span className="font-heading font-bold text-sm text-[#176b58]">
-                            {staff.orders_completed_count}
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] bg-[#f0f3f1] text-[#77847e] font-mono text-[11px] select-none flex-none"
+                            title="Chỉ Quản lý mới có quyền xem doanh thu nhân sự"
+                          >
+                            <Icon name="lock" size={12} className="text-[#81908a]" />
+                            <span>••••••</span>
                           </span>
-                          <span className="text-[10px] text-[#7e8d85] block">bàn giao xong</span>
-                        </td>
-
-                        <td className="px-3 text-center">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[11px] bg-[#eaf5ef] text-[#28805e]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-[#e9eeeb] text-center">
+                        <div>
+                          <div className="text-[10px] text-[#7e8d85]">Tiếp nhận</div>
+                          <div className="font-heading font-bold text-xs text-[#1c302b] tabular-nums">{staff.orders_created_count}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-[#7e8d85]">Hoàn tất</div>
+                          <div className="font-heading font-bold text-xs text-[#176b58] tabular-nums">{staff.orders_completed_count}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-[#7e8d85]">Tỷ lệ chốt</div>
+                          <div className="font-bold text-xs text-[#28805e] tabular-nums">
                             {staff.conversion_rate_formatted || `${convRate}%`}
-                          </span>
-                        </td>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-                        <td className="px-3 text-center">
-                          <StatusTag
-                            label={convRate >= 70 ? 'Tích cực' : convRate >= 40 ? 'Đang xử lý' : 'Cần hỗ trợ'}
-                            type={convRate >= 70 ? 'ready' : convRate >= 40 ? 'progress' : 'wait'}
-                          />
-                        </td>
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto max-w-full rounded-[10px] border border-[#f0f3f1]">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#f0f3f1] bg-[#fafbfa] text-[11px] font-bold text-[#809088] uppercase tracking-wide leading-tight">
+                      <th
+                        data-testid="sort-cskh-name"
+                        onClick={() => handleCskhSort('name')}
+                        className="px-2.5 py-2.5 cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Nhân sự CSKH</span>
+                        {renderSortIcon(cskhSortKey === 'name', cskhSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-cskh-orders_created_count"
+                        onClick={() => handleCskhSort('orders_created_count')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Đơn tiếp nhận</span>
+                        {renderSortIcon(cskhSortKey === 'orders_created_count', cskhSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-cskh-orders_completed_count"
+                        onClick={() => handleCskhSort('orders_completed_count')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Đã hoàn tất</span>
+                        {renderSortIcon(cskhSortKey === 'orders_completed_count', cskhSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-cskh-conversion_rate"
+                        onClick={() => handleCskhSort('conversion_rate')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Tỷ lệ chốt</span>
+                        {renderSortIcon(cskhSortKey === 'conversion_rate', cskhSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-cskh-efficiency"
+                        onClick={() => handleCskhSort('efficiency')}
+                        className="px-2 py-2.5 text-center cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Hiệu suất</span>
+                        {renderSortIcon(cskhSortKey === 'efficiency', cskhSortDir)}
+                      </th>
+                      <th
+                        data-testid="sort-cskh-revenue_generated"
+                        onClick={() => handleCskhSort('revenue_generated')}
+                        className="px-2.5 py-2.5 text-right cursor-pointer select-none hover:text-[#176b58] transition-colors"
+                      >
+                        <span>Doanh thu tiếp nhận</span>
+                        {renderSortIcon(cskhSortKey === 'revenue_generated', cskhSortDir)}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f1f3f2] text-xs">
+                    {pagedCskhStaff.map((staff, idx) => {
+                      const formattedRev = moneyFormatted(staff.revenue_generated, staff.revenue_generated_formatted);
+                      const convRate = staff.conversion_rate;
 
-                        <td className="px-4 text-right">
-                          {formattedRev !== null ? (
+                      return (
+                        <tr key={staff.id || idx} className="hover:bg-[#fafcfa] transition-colors">
+                          <td className="px-2.5 py-2.5">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Avatar initials={staff.name} variant={(idx % 4) as any} size="sm" />
+                              <div className="min-w-0">
+                                <div className="font-bold text-[#1c302b] truncate max-w-[140px]">{staff.name}</div>
+                                <div className="text-[11px] text-[#7e8d85] truncate max-w-[140px]">
+                                  {staff.branch_name || 'Chi nhánh quầy'}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-2 py-2.5 text-center tabular-nums">
+                            <span className="font-heading font-bold text-sm text-[#1c302b]">
+                              {staff.orders_created_count}
+                            </span>
+                            <span className="text-[10px] text-[#7e8d85] block">tiếp nhận</span>
+                          </td>
+
+                          <td className="px-2 py-2.5 text-center tabular-nums">
                             <span className="font-heading font-bold text-sm text-[#176b58]">
-                              {formattedRev}
+                              {staff.orders_completed_count}
                             </span>
-                          ) : (
-                            /* Zero-Trust RBAC Masking */
-                            <span
-                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[6px] bg-[#f0f3f1] text-[#77847e] font-mono text-xs select-none"
-                              title="Chỉ Quản lý mới có quyền xem doanh thu nhân sự"
-                            >
-                              <Icon name="lock" size={12} className="text-[#81908a]" />
-                              <span>••••••</span>
+                            <span className="text-[10px] text-[#7e8d85] block">bàn giao</span>
+                          </td>
+
+                          <td className="px-2 py-2.5 text-center">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-bold text-[11px] bg-[#eaf5ef] text-[#28805e] tabular-nums whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                              {staff.conversion_rate_formatted || `${convRate}%`}
                             </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+
+                          <td className="px-2 py-2.5 text-center">
+                            <StatusTag
+                              label={convRate >= 70 ? 'Tích cực' : convRate >= 40 ? 'Đang xử lý' : 'Cần hỗ trợ'}
+                              type={convRate >= 70 ? 'ready' : convRate >= 40 ? 'progress' : 'wait'}
+                            />
+                          </td>
+
+                          <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
+                            {formattedRev !== null ? (
+                              <span className="font-heading font-bold text-xs text-[#176b58] tabular-nums">
+                                {formattedRev}
+                              </span>
+                            ) : (
+                              /* Zero-Trust RBAC Masking */
+                              <span
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[6px] bg-[#f0f3f1] text-[#77847e] font-mono text-xs select-none"
+                                title="Chỉ Quản lý mới có quyền xem doanh thu nhân sự"
+                              >
+                                <Icon name="lock" size={12} className="text-[#81908a]" />
+                                <span>••••••</span>
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         )}
       </div>

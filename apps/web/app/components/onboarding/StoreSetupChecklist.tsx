@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Button, Icon, StatusTag } from '@podscare/ui';
+import { Button, Icon } from '@podscare/ui';
 import type { UserProfile } from '@podscare/types';
 import {
   normalizeOnboardingRole,
@@ -128,41 +128,34 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
     <section
       data-testid="store-setup-checklist"
       aria-label="Bảng kiểm thiết lập cửa hàng 5 bước"
-      className="bg-white rounded-[14px] border border-[#cde2d6] p-4 sm:p-5 shadow-xs space-y-4"
+      className="bg-white rounded-[14px] border border-[#cde2d6] p-3.5 sm:p-4 shadow-card space-y-3"
     >
       {/* Top Header & Progress Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#176b51]">
               <Icon name="spark" size={14} />
-              <span>THIẾT LẬP GIAN HÀNG CHUẨN · DÀNH CHO CHỦ CỬA HÀNG</span>
+              <span>THIẾT LẬP GIAN HÀNG CHUẨN · CHỦ CỬA HÀNG</span>
             </span>
-            <StatusTag
-              label={`${completedCount}/${totalSteps} hoàn thành (${progressPercent}%)`}
-              type={isAllCompleted ? 'ready' : 'progress'}
-              showDot={true}
-            />
           </div>
 
-          <h2 className="font-heading font-extrabold text-base sm:text-lg text-[#17231f] m-0">
+          <h2 className="font-heading font-extrabold text-sm sm:text-base text-[#17231f] m-0 leading-snug">
             {isAllCompleted
               ? 'Gian hàng FIXO của bạn đã hoàn tất 5 bước cấu hình nền tảng'
               : 'Hoàn tất 5 bước cấu hình cốt lõi để vận hành cửa hàng trơn tru'}
           </h2>
-          <p className="text-xs text-[#54645d] m-0 leading-relaxed">
-            Thiết lập thương hiệu phiếu in, chi nhánh, tài khoản 5 bộ phận, danh
-            mục thiết bị và ca trực đầu tiên. Tiến độ được lưu tự động cho tài
-            khoản Quản trị viên của bạn.
+          <p className="hidden sm:block text-xs text-[#54645d] m-0 leading-relaxed">
+            Thiết lập thương hiệu phiếu in, chi nhánh, nhân sự 5 bộ phận, danh mục thiết bị và ca trực đầu tiên.
           </p>
         </div>
 
         {/* Progress Bar & Action Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-none">
-          <div className="w-full sm:w-44 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-bold">
-              <span className="text-[#54645d]">Tiến độ thiết lập</span>
-              <span className="text-[#176b51] font-mono tabular-nums">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 flex-none">
+          <div className="w-full sm:w-60 lg:w-64 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+              <span className="text-[#54645d] whitespace-nowrap">Tiến độ thiết lập</span>
+              <span className="text-[#176b51] font-mono tabular-nums whitespace-nowrap">
                 {completedCount}/{totalSteps} hoàn thành · {progressPercent}%
               </span>
             </div>
@@ -180,13 +173,13 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-center">
+          <div className="flex items-center gap-2 self-end sm:self-center flex-none">
             <Button
               variant="secondary"
               size="sm"
               onClick={handleToggleCollapse}
               data-testid="store-setup-collapse-btn"
-              className="text-xs font-bold"
+              className="text-xs font-bold whitespace-nowrap px-2.5"
             >
               <span>
                 {storageState.checklistCollapsed ? 'Mở rộng' : 'Thu gọn'}
@@ -198,7 +191,7 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
               size="sm"
               onClick={handleDismiss}
               data-testid="store-setup-dismiss-btn"
-              className="text-xs font-semibold text-[#6e7f77] hover:text-[#17231f]"
+              className="text-xs font-semibold text-[#6e7f77] hover:text-[#17231f] whitespace-nowrap px-2"
             >
               Ẩn bảng thiết lập
             </Button>
@@ -208,7 +201,7 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
 
       {/* 5-Step Checklist Body */}
       {!storageState.checklistCollapsed && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 pt-1 border-t border-[#e9eeeb]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 pt-2.5 border-t border-[#e9eeeb]">
           {steps.map((step) => {
             const isCompleted = completedIds.includes(step.id);
 
@@ -216,14 +209,14 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
               <div
                 key={step.id}
                 data-testid={`setup-step-card-${step.id}`}
-                className={`p-3.5 rounded-[12px] border flex flex-col justify-between gap-3 transition-colors ${
+                className={`p-3 rounded-[10px] border flex flex-col justify-between gap-2.5 transition-colors min-w-0 ${
                   isCompleted
                     ? 'bg-[#e9f4ef] border-[#cde2d6]'
                     : 'bg-[#f6f8f6] border-[#e5ece8] hover:border-[#cde2d6]'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="space-y-2 min-w-0">
+                  <div className="flex items-center justify-between gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleToggleStep(step.id)}
@@ -234,14 +227,14 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
                           ? 'Bỏ đánh dấu hoàn thành bước này'
                           : 'Đánh dấu đã hoàn thành bước này'
                       }
-                      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-[7px] text-[11px] font-extrabold border transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[7px] text-[11px] font-extrabold border transition-colors cursor-pointer whitespace-nowrap ${
                         isCompleted
                           ? 'bg-[#176b51] text-white border-[#176b51]'
                           : 'bg-white text-[#17231f] border-[#d5dfd9] hover:border-[#176b51]'
                       }`}
                     >
                       <span
-                        className={`w-4 h-4 rounded-full flex items-center justify-center border ${
+                        className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border flex-none ${
                           isCompleted
                             ? 'bg-white text-[#176b51] border-white'
                             : 'bg-[#f6f8f6] text-transparent border-[#b8c7bf]'
@@ -251,20 +244,20 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
                       </span>
                       <span>
                         {isCompleted
-                          ? 'Đã hoàn tất'
+                          ? 'Đã xong'
                           : `Bước ${step.stepNumber}`}
                       </span>
                     </button>
 
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6e7f77] bg-white px-2 py-0.5 rounded-[6px] border border-[#e5ece8]">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6e7f77] bg-white px-1.5 py-0.5 rounded-[6px] border border-[#e5ece8] whitespace-nowrap">
                       <Icon name={step.icon} size={12} className="text-[#176b51]" />
                       <span>{step.estimatedTime}</span>
                     </span>
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <h3
-                      className={`text-xs sm:text-[13px] font-extrabold leading-snug m-0 ${
+                      className={`text-xs font-extrabold leading-snug m-0 line-clamp-2 ${
                         isCompleted
                           ? 'text-[#176b51]'
                           : 'text-[#17231f]'
@@ -272,25 +265,25 @@ export const StoreSetupChecklist: React.FC<StoreSetupChecklistProps> = ({
                     >
                       {step.title}
                     </h3>
-                    <p className="text-[11px] text-[#54645d] leading-relaxed m-0">
+                    <p className="hidden sm:line-clamp-2 text-[11px] text-[#54645d] leading-snug m-0">
                       {step.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#e2ebe6] flex items-center justify-between gap-2">
+                <div className="pt-2 border-t border-[#e2ebe6]">
                   <button
                     type="button"
                     onClick={() => onNavigate(step.href)}
                     data-testid={`setup-step-cta-${step.id}`}
-                    className={`w-full inline-flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-xs font-bold border transition-colors cursor-pointer ${
+                    className={`w-full inline-flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-[8px] text-[11px] sm:text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                       isCompleted
                         ? 'bg-white text-[#176b51] border-[#cde2d6] hover:bg-[#dff0e8]'
                         : 'bg-[#176b51] text-white border-[#176b51] hover:bg-[#10583f]'
                     }`}
                   >
-                    <span>{step.ctaLabel}</span>
-                    <Icon name="chevronRight" size={14} />
+                    <span className="truncate">{step.ctaLabel}</span>
+                    <Icon name="chevronRight" size={14} className="flex-none" />
                   </button>
                 </div>
               </div>

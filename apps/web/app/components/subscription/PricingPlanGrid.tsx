@@ -77,7 +77,7 @@ export const PricingPlanGrid: React.FC<PricingPlanGridProps> = ({
             onClick={() => setBillingCycle('monthly')}
             className={`px-3 py-1.5 rounded-[7px] text-xs font-bold transition-all cursor-pointer ${
               billingCycle === 'monthly'
-                ? 'bg-white text-[#176b58] shadow-xs border border-[#d6e5dd]'
+                ? 'bg-white text-[#176b58] shadow-card border border-[#d6e5dd]'
                 : 'text-[#697972] hover:text-[#1c302b]'
             }`}
           >
@@ -88,7 +88,7 @@ export const PricingPlanGrid: React.FC<PricingPlanGridProps> = ({
             onClick={() => setBillingCycle('yearly')}
             className={`px-3 py-1.5 rounded-[7px] text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               billingCycle === 'yearly'
-                ? 'bg-white text-[#176b58] shadow-xs border border-[#d6e5dd]'
+                ? 'bg-white text-[#176b58] shadow-card border border-[#d6e5dd]'
                 : 'text-[#697972] hover:text-[#1c302b]'
             }`}
           >
@@ -141,7 +141,7 @@ export const PricingPlanGrid: React.FC<PricingPlanGridProps> = ({
                 isCurrentPlan
                   ? 'border-[#176b58] ring-2 ring-[#176b58]/15 shadow-sm'
                   : p.popular
-                  ? 'border-[#176b58]/40 shadow-xs hover:border-[#176b58]'
+                  ? 'border-[#176b58]/40 shadow-card hover:border-[#176b58]'
                   : 'border-[#e5ece8] hover:border-[#ccd9d1]'
               }`}
             >

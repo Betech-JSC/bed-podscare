@@ -178,7 +178,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
 
           {/* 4-Step Interactive Progress Selector */}
           <div
-            className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-2"
             role="tablist"
             aria-label="Các bước hướng dẫn làm quen hệ thống"
           >
@@ -192,8 +192,9 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
+                  title={step.title}
                   onClick={() => setCurrentStepIndex(index)}
-                  className={`p-2.5 rounded-[10px] border text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                  className={`px-2.5 py-2 rounded-[10px] border text-left transition-colors cursor-pointer flex items-start gap-2 min-w-0 ${
                     isActive
                       ? 'bg-[#176b51] text-white border-[#176b51]'
                       : isPassed
@@ -202,7 +203,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                   }`}
                 >
                   <span
-                    className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center flex-none border ${
+                    className={`w-5 h-5 mt-0.5 rounded-full text-[11px] font-extrabold flex items-center justify-center flex-none border ${
                       isActive
                         ? 'bg-white text-[#176b51] border-white'
                         : isPassed
@@ -218,7 +219,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                   </span>
                   <div className="min-w-0 flex-1">
                     <div
-                      className={`text-[10px] font-bold uppercase tracking-wider ${
+                      className={`text-[10px] font-bold uppercase tracking-wider leading-tight ${
                         isActive
                           ? 'text-[#d4ece2]'
                           : isPassed
@@ -228,8 +229,8 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                     >
                       Bước {step.stepNumber}/{totalSteps}
                     </div>
-                    <div className="text-xs font-bold truncate">
-                      {step.title}
+                    <div className="text-[11px] sm:text-xs font-bold leading-snug mt-0.5 break-words">
+                      {step.shortTitle || step.title}
                     </div>
                   </div>
                 </button>
@@ -254,7 +255,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5">
+          <div className="flex items-center justify-end gap-2">
             {!isFirstStep && (
               <Button
                 variant="secondary"
@@ -262,7 +263,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                 onClick={() =>
                   setCurrentStepIndex((prev) => Math.max(0, prev - 1))
                 }
-                className="text-xs font-bold"
+                className="text-xs font-bold whitespace-nowrap"
               >
                 Quay lại
               </Button>
@@ -277,7 +278,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                     Math.min(totalSteps - 1, prev + 1)
                   )
                 }
-                className="text-xs font-bold bg-[#176b51] hover:bg-[#10583f]"
+                className="text-xs font-bold bg-[#176b51] hover:bg-[#10583f] whitespace-nowrap"
               >
                 <span>Bước tiếp theo</span>
                 <Icon name="chevronRight" size={14} />
@@ -287,7 +288,7 @@ export const OnboardingTourModal: React.FC<OnboardingTourModalProps> = ({
                 variant="primary"
                 size="md"
                 onClick={handleFinishTour}
-                className="text-xs font-bold bg-[#176b51] hover:bg-[#10583f]"
+                className="text-xs font-bold bg-[#176b51] hover:bg-[#10583f] whitespace-nowrap"
               >
                 <Icon name="check" size={14} />
                 <span>Bắt đầu làm việc ngay</span>

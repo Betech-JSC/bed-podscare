@@ -87,6 +87,7 @@ class TenantRegistrationWelcomeEmailTest extends TestCase
         }
 
         Mail::assertNothingSent();
+        Mail::assertNothingQueued();
         Http::assertNothingSent();
     }
 
@@ -135,6 +136,7 @@ class TenantRegistrationWelcomeEmailTest extends TestCase
         }
 
         Mail::assertNothingSent();
+        Mail::assertNothingQueued();
         Http::assertNothingSent();
     }
 
@@ -195,6 +197,7 @@ class TenantRegistrationWelcomeEmailTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => $noMxEmail]);
 
         Mail::assertNothingSent();
+        Mail::assertNothingQueued();
         Http::assertNothingSent();
     }
 
@@ -263,9 +266,9 @@ class TenantRegistrationWelcomeEmailTest extends TestCase
             'role'      => 'admin',
         ]);
 
-        Mail::assertSentCount(1);
+        Mail::assertQueuedCount(1);
 
-        Mail::assertSent(TenantWelcomeMail::class, function (TenantWelcomeMail $mail) use (
+        Mail::assertQueued(TenantWelcomeMail::class, function (TenantWelcomeMail $mail) use (
             $email,
             $ownerName,
             $storeName,
@@ -398,6 +401,7 @@ class TenantRegistrationWelcomeEmailTest extends TestCase
         $this->assertDatabaseMissing('tenants', ['code' => $storeCode]);
         $this->assertDatabaseMissing('users', ['email' => $email]);
         Mail::assertNothingSent();
+        Mail::assertNothingQueued();
         Http::assertNothingSent();
     }
 

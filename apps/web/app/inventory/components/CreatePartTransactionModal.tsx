@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Modal, Button, Input, CurrencyInput, Textarea, useToast, Icon } from '@podscare/ui';
-import { inventoryService } from '@podscare/api-client';
+import { defaultHttpClient, inventoryService } from '@podscare/api-client';
 
 export interface PartOption {
   id?: number | string;
@@ -27,13 +27,14 @@ export const CreatePartTransactionModal: React.FC<CreatePartTransactionModalProp
   isOpen,
   onClose,
   onSuccess,
-  parts,
+  parts: propParts,
   branchId = 1,
   branchName = 'Kho chính',
   defaultPartId,
   role = 'admin',
 }) => {
   const { toast } = useToast();
+  const [lazyParts, setLazyParts] = useState<PartOption[]>([]);
 
   const [txPartId, setTxPartId] = useState<number | string>(defaultPartId || '');
   const [txType, setTxType] = useState<string>('import');
@@ -42,6 +43,49 @@ export const CreatePartTransactionModal: React.FC<CreatePartTransactionModalProp
   const [txSupplier, setTxSupplier] = useState<string>('');
   const [txNotes, setTxNotes] = useState<string>('');
   const [isSubmittingTx, setIsSubmittingTx] = useState(false);
+
+  // Wave 1: Lazy-load danh sách linh kiện từ /inventory/parts/options chỉ khi mở modal
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    defaultHttpClient
+      .get('/api/v1/inventory/parts/options', {
+        params: {
+          branch_id: branchId && branchId !== 'all' ? Number(branchId) : undefined,
+          limit: 200,
+        },
+      })
+      .then((res: any) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.data?.data)
+          ? res.data.data
+          : [];
+        if (list.length > 0) {
+          setLazyParts(
+            list.map((p: any) => ({
+              id: p.id,
+              sku: p.sku || `PART-${p.id}`,
+              name: p.name,
+              stock: Number(p.stock_quantity ?? p.stock ?? 0),
+              costPrice:
+                p.cost_price !== undefined && p.cost_price !== null
+                  ? Number(p.cost_price)
+                  : undefined,
+            }))
+          );
+        }
+      })
+      .catch(() => {
+        // Fallback sang propParts
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, branchId]);
+
+  const parts = lazyParts.length > 0 ? lazyParts : propParts;
 
   useEffect(() => {
     if (isOpen) {
@@ -109,9 +153,9 @@ export const CreatePartTransactionModal: React.FC<CreatePartTransactionModalProp
       isOpen={isOpen}
       onClose={onClose}
       maxWidth="md"
-      eyebrow="INVENTORY TRANSACTION"
+      eyebrow="GIAO DỊCH KHO"
       title="Tạo giao dịch nhập / xuất kho"
-      subtitle="Cập nhật biến động số lượng linh kiện trực tiếp vào cơ sở dữ liệu."
+      subtitle="Cập nhật biến động số lượng linh kiện trực tiếp vào kho chi nhánh."
       footer={
         <div className="flex justify-end gap-2.5 w-full">
           <Button
@@ -168,7 +212,7 @@ export const CreatePartTransactionModal: React.FC<CreatePartTransactionModalProp
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-bold text-[#556960] mb-1">
               Loại giao dịch <span className="text-[#bc5b52]">*</span>
@@ -197,7 +241,7 @@ export const CreatePartTransactionModal: React.FC<CreatePartTransactionModalProp
         </div>
 
         {role === 'admin' ? (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <CurrencyInput
                 label="Đơn giá vốn nhập (nếu có)"

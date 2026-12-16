@@ -30,7 +30,7 @@ class TelegramNotificationTest extends TestCase
 
         Config::set('services.telegram.bot_token', 'test_bot_token_123456');
         Config::set('services.telegram.bot_username', 'PodsCareNotifyBot');
-        Config::set('services.telegram.webhook_secret', '');
+        Config::set('services.telegram.webhook_secret', 'test_telegram_webhook_secret');
         Config::set('services.telegram.frontend_url', 'http://localhost:3000');
 
         $this->tenantA = Tenant::where('code', 'fixo-master')->first() ?? Tenant::create([
@@ -197,7 +197,7 @@ class TelegramNotificationTest extends TestCase
             'is_active'         => true,
         ]);
 
-        $response = $this->postJson('/api/v1/webhooks/telegram', [
+        $response = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 10001,
             'message'   => [
                 'message_id' => 50,
@@ -533,7 +533,7 @@ class TelegramNotificationTest extends TestCase
     }
 
     /**
-     * 9. Zero-click Sync tại GET /api/v1/telegram-recipients và tạo đơn mới không gọi getUpdates đồng bộ.
+     * 9. GET /api/v1/telegram-recipients không gọi getUpdates đồng bộ; đồng bộ thực hiện qua POST /sync và tạo đơn mới không gọi getUpdates đồng bộ.
      */
     public function test_zero_click_auto_sync_links_pending_recipient_and_notifies_on_new_order(): void
     {
@@ -563,10 +563,17 @@ class TelegramNotificationTest extends TestCase
             'api.telegram.org/*/sendMessage*' => Http::response(['ok' => true], 200),
         ]);
 
-        // Mở danh sách người nhận -> tự động syncUpdates() zero-click cho các bản ghi chưa có chat_id
+        // Mở danh sách người nhận -> KHÔNG gọi getUpdates đồng bộ để tránh block HTTP GET
         $listRes = $this->actingAs($this->adminA, 'sanctum')
             ->getJson('/api/v1/telegram-recipients');
         $listRes->assertStatus(200);
+        Http::assertNothingSent();
+
+        // Đồng bộ tường minh qua endpoint POST /api/v1/telegram-recipients/sync để liên kết chat_id
+        $syncRes = $this->actingAs($this->adminA, 'sanctum')
+            ->postJson('/api/v1/telegram-recipients/sync');
+        $syncRes->assertStatus(200)
+            ->assertJsonPath('data.synced_count', 1);
 
         $recipient->refresh();
         $this->assertEquals('55443322', $recipient->telegram_chat_id);
@@ -747,6 +754,18 @@ class TelegramNotificationTest extends TestCase
 
         Http::assertSent(fn ($req) => str_contains($req->url(), '/sendMessage') && (string) $req['chat_id'] === '8841956211');
         Http::assertNotSent(fn ($req) => str_contains($req->url(), '/getUpdates'));
+    }
+
+    public function test_webhook_fails_closed_when_secret_empty_or_invalid(): void
+    {
+        Config::set('services.telegram.webhook_secret', '');
+        $this->postJson('/api/v1/webhooks/telegram', ['update_id' => 999001])
+            ->assertStatus(503);
+
+        Config::set('services.telegram.webhook_secret', 'expected_secret_token');
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'wrong_token')
+            ->postJson('/api/v1/webhooks/telegram', ['update_id' => 999002])
+            ->assertStatus(401);
     }
 }
 

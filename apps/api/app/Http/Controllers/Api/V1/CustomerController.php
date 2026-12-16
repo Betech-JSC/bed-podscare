@@ -53,7 +53,7 @@ class CustomerController extends Controller
             ], 'Lấy danh sách khách hàng thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $customers = $query->orderByDesc('id')
             ->paginate($perPage);
 
@@ -166,13 +166,56 @@ class CustomerController extends Controller
      */
     public function show(int $id): JsonResponse
     {
-        $customer = Customer::with(['repairOrders' => function ($q) {
-            $q->latest()->limit(1000)->with(['deviceModel', 'warranties', 'branch', 'technician']);
-        }, 'warranties.deviceModel'])->find($id);
+        $perPage = 15;
+        $customer = Customer::withCount('repairOrders')
+            ->with([
+                'repairOrders' => function ($q) use ($perPage) {
+                    $q->select([
+                        'id',
+                        'order_code',
+                        'customer_id',
+                        'branch_id',
+                        'device_model_id',
+                        'technician_id',
+                        'serial_number',
+                        'issue_description',
+                        'shipping_address',
+                        'status',
+                        'order_type',
+                        'total_price',
+                        'initial_price',
+                        'handed_over_at',
+                        'created_at',
+                        'updated_at',
+                    ])
+                        ->latest('id')
+                        ->limit($perPage)
+                        ->with([
+                            'deviceModel:id,name,category',
+                            'warranties:id,repair_order_id,warranty_code,status,end_date',
+                            'branch:id,name,code',
+                            'technician:id,name',
+                        ]);
+                },
+                'warranties:id,customer_id,repair_order_id,device_model_id,warranty_code,status,start_date,end_date,duration_days',
+                'warranties.deviceModel:id,name,category',
+            ])
+            ->find($id);
 
         if (! $customer) {
             return $this->empty('Không tìm thấy khách hàng.');
         }
+
+        $totalOrders = (int) ($customer->repair_orders_count ?? 0);
+        $hasMore = $totalOrders > $perPage;
+
+        $customer->setAttribute('repair_orders_total', $totalOrders);
+        $customer->setAttribute('repair_orders_per_page', $perPage);
+        $customer->setAttribute('repair_orders_has_more', $hasMore);
+        $customer->setAttribute(
+            'repair_orders_next_url',
+            $hasMore ? "/api/v1/customers/{$customer->id}/orders?page=2&per_page={$perPage}" : null
+        );
 
         return $this->success($customer, 'Lấy thông tin khách hàng thành công.');
     }
@@ -188,9 +231,37 @@ class CustomerController extends Controller
             return $this->empty('Không tìm thấy khách hàng.');
         }
 
-        $query = $customer->repairOrders()
-            ->with(['deviceModel', 'branch', 'technician', 'payments', 'warranties'])
-            ->latest();
+        $includeFull = $request->input('include') === 'full';
+        $query = $customer->repairOrders()->latest('id');
+
+        if ($includeFull) {
+            $query->with(['deviceModel', 'branch', 'technician', 'payments', 'warranties']);
+        } else {
+            $query->select([
+                'id',
+                'order_code',
+                'intake_batch_code',
+                'customer_id',
+                'branch_id',
+                'device_model_id',
+                'technician_id',
+                'serial_number',
+                'issue_description',
+                'status',
+                'order_type',
+                'total_price',
+                'initial_price',
+                'handed_over_at',
+                'created_at',
+                'updated_at',
+            ])->with([
+                'deviceModel:id,name,category,model_code',
+                'branch:id,name,code',
+                'technician:id,name',
+                'payments:id,repair_order_id,amount,status,payment_method',
+                'warranties:id,repair_order_id,warranty_code,status,end_date',
+            ]);
+        }
 
         $rawSearch = $request->input('q') ?? $request->input('search');
         $search = PhoneHelper::sanitizeText($rawSearch);
@@ -225,7 +296,7 @@ class CustomerController extends Controller
             ], 'Lấy lịch sử sửa chữa của khách hàng thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $history = $query->paginate($perPage);
 
         return $this->success($history, 'Lấy lịch sử sửa chữa của khách hàng thành công.');

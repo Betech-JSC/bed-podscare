@@ -74,6 +74,9 @@ export default function UsersPage() {
     return filtered.length > 0 ? filtered : FALLBACK_BRANCHES;
   }, [branches]);
 
+  const effectiveBranchesRef = React.useRef(effectiveBranches);
+  effectiveBranchesRef.current = effectiveBranches;
+
   const branchOptions = React.useMemo(() => {
     return effectiveBranches.map((b) => ({
       value: String(b.id),
@@ -118,7 +121,7 @@ export default function UsersPage() {
           const resolvedBranchId = u.branch_id ?? u.branch?.id ?? null;
           const resolvedBranchName =
             u.branch?.name ||
-            effectiveBranches.find((b) => Number(b.id) === Number(resolvedBranchId))?.name ||
+            effectiveBranchesRef.current.find((b) => Number(b.id) === Number(resolvedBranchId))?.name ||
             (resolvedBranchId ? `Chi nhánh #${resolvedBranchId}` : 'Chưa phân công');
 
           return {
@@ -153,10 +156,13 @@ export default function UsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [effectiveBranches, searchQuery, roleFilter, statusFilter, page, perPage]);
+  }, [searchQuery, roleFilter, statusFilter, page, perPage]);
 
   useEffect(() => {
-    fetchUsers();
+    const timer = setTimeout(() => {
+      fetchUsers();
+    }, 200);
+    return () => clearTimeout(timer);
   }, [fetchUsers]);
 
   // Validation
@@ -423,7 +429,7 @@ export default function UsersPage() {
         </div>
 
         {/* Filter Bar */}
-        <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 shadow-xs">
+        <div className="bg-white rounded-[12px] border border-[#e5ece8] p-4 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 flex-1">
               <div className="relative flex-1 min-w-[220px] max-w-[340px]">
@@ -489,7 +495,7 @@ export default function UsersPage() {
             onAction={() => setCreateModalOpen(true)}
           />
         ) : (
-          <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-xs overflow-hidden">
+          <div className="bg-white rounded-[12px] border border-[#e5ece8] shadow-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -767,7 +773,7 @@ export default function UsersPage() {
                     key={item.role}
                     className={`p-3 rounded-[8px] border text-left cursor-pointer transition-all flex flex-col justify-between ${
                       formData.role === item.role
-                        ? 'border-[#176b58] bg-[#f2f8f5] shadow-xs'
+                        ? 'border-[#176b58] bg-[#f2f8f5] shadow-card'
                         : 'border-[#e5ece8] bg-white hover:bg-[#fafbfa]'
                     }`}
                   >

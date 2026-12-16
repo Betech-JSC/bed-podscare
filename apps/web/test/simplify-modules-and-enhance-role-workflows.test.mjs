@@ -15,25 +15,25 @@ test('Simplify Modules: Task 1.1 - AppSidebar.tsx rolePermissions for admin and 
   assert.ok(fs.existsSync(sidebarPath), 'AppSidebar.tsx must exist');
   const content = fs.readFileSync(sidebarPath, 'utf-8');
 
-  // Verify removed modules from admin
+  // Verify simplified modules remain removed from admin while active/restored modules are enabled
   const adminMatch = content.match(/admin:\s*\[([\s\S]*?)\]/);
   assert.ok(adminMatch, 'Must find admin role permissions');
   const adminPermissions = adminMatch[1];
   assert.strictEqual(adminPermissions.includes("'quotes'"), false, 'Admin must not contain quotes');
-  assert.strictEqual(adminPermissions.includes("'inventory'"), false, 'Admin must not contain inventory');
   assert.strictEqual(adminPermissions.includes("'shipments'"), false, 'Admin must not contain shipments');
-  assert.strictEqual(adminPermissions.includes("'partners'"), false, 'Admin must not contain partners');
-  assert.strictEqual(adminPermissions.includes("'devices'"), false, 'Admin must not contain devices');
+  assert.strictEqual(adminPermissions.includes("'inventory'"), true, 'Admin must include unified inventory module');
+  assert.strictEqual(adminPermissions.includes("'partners'"), true, 'Admin must include partners module');
+  assert.strictEqual(adminPermissions.includes("'devices'"), true, 'Admin must include devices module');
 
-  // Verify removed modules from cskh
+  // Verify simplified modules remain removed from cskh while active/restored modules are enabled
   const cskhMatch = content.match(/cskh:\s*\[([\s\S]*?)\]/);
   assert.ok(cskhMatch, 'Must find cskh role permissions');
   const cskhPermissions = cskhMatch[1];
   assert.strictEqual(cskhPermissions.includes("'quotes'"), false, 'CSKH must not contain quotes');
-  assert.strictEqual(cskhPermissions.includes("'inventory'"), false, 'CSKH must not contain inventory');
   assert.strictEqual(cskhPermissions.includes("'shipments'"), false, 'CSKH must not contain shipments');
-  assert.strictEqual(cskhPermissions.includes("'partners'"), false, 'CSKH must not contain partners');
-  assert.strictEqual(cskhPermissions.includes("'devices'"), false, 'CSKH must not contain devices');
+  assert.strictEqual(cskhPermissions.includes("'inventory'"), true, 'CSKH must include unified inventory module');
+  assert.strictEqual(cskhPermissions.includes("'partners'"), true, 'CSKH must include partners module');
+  assert.strictEqual(cskhPermissions.includes("'devices'"), true, 'CSKH must include devices module');
 });
 
 test('Simplify Modules: Task 1.2 - AppShell.tsx route guard for hidden modules', () => {

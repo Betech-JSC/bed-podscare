@@ -51,7 +51,7 @@ class TelegramAiSmartAssistantV2Test extends TestCase
 
         Config::set('services.telegram.bot_token', 'test_bot_token_v2');
         Config::set('services.telegram.bot_username', 'PodsCareNotifyBot');
-        Config::set('services.telegram.webhook_secret', '');
+        Config::set('services.telegram.webhook_secret', 'test_telegram_webhook_secret');
         Config::set('services.gemini.base_url', 'http://127.0.0.1:20128/v1');
         Config::set('services.gemini.api_key', '9router-local');
         Config::set('services.gemini.model', 'podscare-ai');
@@ -862,7 +862,7 @@ class TelegramAiSmartAssistantV2Test extends TestCase
         });
 
         // 1. Gửi câu hỏi "Đơn sửa chữa nào doanh thu cao nhất?"
-        $res1 = $this->postJson('/api/v1/webhooks/telegram', [
+        $res1 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 98001,
             'message'   => [
                 'message_id' => 801,
@@ -879,7 +879,7 @@ class TelegramAiSmartAssistantV2Test extends TestCase
         $this->assertStringContainsString('4.500.000 đ', $turn2OrderPayload);
 
         // 2. Gửi câu hỏi "Kỹ thuật viên nào có tỷ lệ bảo hành cao nhất?"
-        $res2 = $this->postJson('/api/v1/webhooks/telegram', [
+        $res2 = $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'test_telegram_webhook_secret')->postJson('/api/v1/webhooks/telegram', [
             'update_id' => 98002,
             'message'   => [
                 'message_id' => 802,

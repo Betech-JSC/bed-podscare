@@ -120,6 +120,41 @@ export interface DashboardKpiData {
   [key: string]: any;
 }
 
+export interface KpiOrdersBreakdownParams {
+  period?: 'month' | 'day';
+  date?: string;
+  from_date?: string;
+  to_date?: string;
+  branch_id?: string | number;
+  bucket?: 'all' | 'collected' | 'uncollected' | 'ready_for_pickup' | 'in_workshop' | 'completed' | 'unpaid_completed';
+  status?: string;
+  q?: string;
+  search?: string;
+  sort_by?: 'created_at' | 'customer' | 'order' | 'total' | 'collected' | 'uncollected';
+  sort_dir?: 'asc' | 'desc';
+  page?: number;
+  per_page?: number | 'all';
+  all?: boolean;
+}
+
+export interface KpiOrdersBreakdownSummary {
+  period?: string;
+  from_date?: string;
+  to_date?: string;
+  total_revenue: number;
+  collected_amount: number;
+  uncollected_amount: number;
+  cash_amount: number;
+  transfer_amount: number;
+  orders_count: number;
+  completed_orders_count: number;
+  uncollected_orders_count: number;
+  ready_for_pickup_orders_count?: number;
+  in_workshop_orders_count?: number;
+  ready_for_pickup_amount?: number;
+  in_workshop_amount?: number;
+}
+
 export class KpiService {
   constructor(private http: HttpClient = defaultHttpClient) {}
 
@@ -135,8 +170,22 @@ export class KpiService {
     date?: string;
     from_date?: string;
     to_date?: string;
+    actionable_limit?: number;
+    fresh?: boolean;
   }): Promise<any> {
     return this.http.get('/api/v1/kpi/dashboard', { params });
+  }
+
+  async getOrdersBreakdown(params?: KpiOrdersBreakdownParams): Promise<any> {
+    const queryParams: Record<string, any> = {
+      ...params,
+      q: params?.q || params?.search,
+    };
+    if (params?.per_page === 'all' || params?.all === true) {
+      queryParams.per_page = 'all';
+      queryParams.all = true;
+    }
+    return this.http.get('/api/v1/kpi/orders-breakdown', { params: queryParams });
   }
 }
 

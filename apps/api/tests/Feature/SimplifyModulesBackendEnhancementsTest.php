@@ -138,18 +138,15 @@ class SimplifyModulesBackendEnhancementsTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('success', true);
 
-        // Kiểm tra tồn tại warranty_rate và warranty_claims_count trong summary
-        $summary = $response->json('data.summary');
-        $this->assertArrayHasKey('warranty_rate', $summary);
-        $this->assertArrayHasKey('warranty_claims_count', $summary);
+        // Wave 3: warranty_rate và warranty_claims_count nằm trực tiếp ở top-level data (không nhân đôi data.summary)
+        $data = $response->json('data');
+        $this->assertArrayNotHasKey('summary', $data);
+        $this->assertArrayHasKey('warranty_rate', $data);
+        $this->assertArrayHasKey('warranty_claims_count', $data);
 
-        $this->assertEquals(1, $summary['warranty_claims_count']);
+        $this->assertEquals(1, $data['warranty_claims_count']);
         // 1 đơn warranty / 4 đơn completed = 25.0%
-        $this->assertEquals(25.0, (float) $summary['warranty_rate']);
-
-        // Đồng thời có ở top level data payload
-        $this->assertEquals(1, $response->json('data.warranty_claims_count'));
-        $this->assertEquals(25.0, (float) $response->json('data.warranty_rate'));
+        $this->assertEquals(25.0, (float) $data['warranty_rate']);
     }
 
     /**

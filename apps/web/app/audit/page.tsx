@@ -55,10 +55,13 @@ export default function AuditPage() {
 
       if (Array.isArray(items) && items.length > 0) {
         const mapped: AuditItem[] = items.map((log: any) => {
-          const hasDiff = Boolean(
-            (log.old_values && Object.keys(log.old_values).length > 0) ||
-            (log.new_values && Object.keys(log.new_values).length > 0)
-          );
+          const hasDiff =
+            typeof log.has_diff === 'boolean'
+              ? log.has_diff
+              : Boolean(
+                  (log.old_values && Object.keys(log.old_values).length > 0) ||
+                  (log.new_values && Object.keys(log.new_values).length > 0)
+                );
           return {
             id: log.id,
             time: log.created_at
@@ -139,7 +142,7 @@ export default function AuditPage() {
           </div>
         </div>
 
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-card space-y-4">
           {/* Bộ lọc tìm kiếm và chỉ xem bản ghi có diff */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex-1 min-w-[260px]">
@@ -162,7 +165,7 @@ export default function AuditPage() {
                 }}
                 className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer ${
                   !onlyWithDiff
-                    ? 'bg-[#176b58] text-white shadow-xs'
+                    ? 'bg-[#176b58] text-white shadow-card'
                     : 'bg-[#f4f7f5] text-[#556960] hover:bg-[#eaf0ec]'
                 }`}
               >
@@ -177,7 +180,7 @@ export default function AuditPage() {
                 }}
                 className={`px-3 py-1.5 rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   onlyWithDiff
-                    ? 'bg-[#176b58] text-white shadow-xs'
+                    ? 'bg-[#176b58] text-white shadow-card'
                     : 'bg-[#f4f7f5] text-[#556960] hover:bg-[#eaf0ec]'
                 }`}
               >
@@ -267,7 +270,7 @@ export default function AuditPage() {
                                 e.stopPropagation();
                                 setSelectedLogForDiff(log);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-bold bg-[#176b58] text-white hover:bg-[#125848] transition-colors cursor-pointer shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-xs font-bold bg-[#176b58] text-white hover:bg-[#125848] transition-colors cursor-pointer shadow-sm"
                             >
                               <span>So sánh Diff</span>
                               <span className="text-[10px]">↗</span>
@@ -302,11 +305,13 @@ export default function AuditPage() {
         </div>
 
         {/* Modal So sánh JSON Diff Old vs New Values */}
-        <AuditDiffModal
-          isOpen={Boolean(selectedLogForDiff)}
-          onClose={() => setSelectedLogForDiff(null)}
-          log={selectedLogForDiff as any}
-        />
+        {selectedLogForDiff && (
+          <AuditDiffModal
+            isOpen={Boolean(selectedLogForDiff)}
+            onClose={() => setSelectedLogForDiff(null)}
+            log={selectedLogForDiff as any}
+          />
+        )}
       </div>
     </AppShell>
   );

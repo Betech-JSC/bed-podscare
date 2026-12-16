@@ -115,6 +115,7 @@ class SePaySaaSWebhookTest extends TestCase
             'SePay-Api-Key' => $this->webhookSecret,
         ])->postJson('/api/v1/webhooks/sepay', [
             'id'              => $sepayTxnId,
+            'transferType'    => 'in',
             'content'         => "Thanh toan don hang {$refCode} qua MB Bank",
             'transferAmount'  => 299000,
             'accountNumber'   => '0388960848',
@@ -176,6 +177,7 @@ class SePaySaaSWebhookTest extends TestCase
 
         $payload = [
             'id'             => $sepayTxnId,
+            'transferType'   => 'in',
             'content'        => "Chuyen khoan {$refCode}",
             'transferAmount' => 299000,
             'accountNumber'  => '0388960848',
@@ -231,6 +233,7 @@ class SePaySaaSWebhookTest extends TestCase
             'SePay-Api-Key' => $this->webhookSecret,
         ])->postJson('/api/v1/webhooks/sepay', [
             'id'             => 'TXN_UNDERPAID_' . uniqid(),
+            'transferType'   => 'in',
             'content'        => "Thanh toan {$refCode}",
             'transferAmount' => 100000,
         ]);
@@ -250,6 +253,7 @@ class SePaySaaSWebhookTest extends TestCase
             'SePay-Api-Key' => $this->webhookSecret,
         ])->postJson('/api/v1/webhooks/sepay', [
             'id'             => $unrecognizedTxId,
+            'transferType'   => 'in',
             'content'        => 'Chuyen tien ung ho quy tu thien',
             'transferAmount' => 500000,
         ]);
@@ -297,6 +301,7 @@ class SePaySaaSWebhookTest extends TestCase
             'SePay-Api-Key' => $this->webhookSecret,
         ])->postJson('/api/v1/webhooks/sepay', [
             'id'             => 'TXN_POLL_' . uniqid(),
+            'transferType'   => 'in',
             'content'        => "Thanh toan {$refCode}",
             'transferAmount' => 299000,
         ]);
@@ -354,12 +359,33 @@ class SePaySaaSWebhookTest extends TestCase
             'Authorization' => "Apikey {$customSecret}",
         ])->postJson('/api/v1/webhooks/sepay', [
             'id'             => 'TXN_DYN_CFG_' . uniqid(),
+            'transferType'   => 'in',
             'content'        => "Thanh toan {$refCode}",
             'transferAmount' => 299000,
         ]);
 
         $webhookRes->assertStatus(200)
             ->assertJsonPath('success', true);
+
+        // 4. Outbound transferType='out' bị bỏ qua an toàn, và api_key trong body bị chặn 401
+        $outRes = $this->withHeaders([
+            'Authorization' => "Apikey {$customSecret}",
+        ])->postJson('/api/v1/webhooks/sepay', [
+            'id'             => 'TXN_OUT_' . uniqid(),
+            'transferType'   => 'out',
+            'content'        => "Thanh toan {$refCode}",
+            'transferAmount' => 299000,
+        ]);
+        $outRes->assertStatus(200)->assertJsonPath('ignored', true);
+
+        $bodyKeyRes = $this->flushHeaders()->postJson('/api/v1/webhooks/sepay', [
+            'api_key'        => $customSecret,
+            'id'             => 'TXN_BODY_KEY_' . uniqid(),
+            'transferType'   => 'in',
+            'content'        => "Thanh toan {$refCode}",
+            'transferAmount' => 299000,
+        ]);
+        $bodyKeyRes->assertStatus(401);
     }
 }
 

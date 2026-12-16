@@ -37,6 +37,19 @@ class Part extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        $invalidate = static function (Part $part): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $part->tenant_id !== null ? (int) $part->tenant_id : null,
+                ['kpi']
+            );
+        };
+
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
+
     public function inventoryTransactions(): HasMany
     {
         return $this->hasMany(InventoryTransaction::class);

@@ -48,8 +48,50 @@ export interface UserQueryParams {
   all?: boolean;
 }
 
+export interface UserOptionItem {
+  id: number;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  role: string;
+  branch_id?: number | null;
+  is_active: boolean;
+  branch?: {
+    id: number;
+    code: string;
+    name: string;
+  } | null;
+}
+
+export interface UserOptionsParams {
+  role?: string;
+  branch_id?: number | string;
+  is_active?: boolean;
+  q?: string;
+  search?: string;
+  limit?: number;
+}
+
 export class UserService {
   constructor(private http: HttpClient = defaultHttpClient) {}
+
+  async getOptions(params?: UserOptionsParams): Promise<any> {
+    const cleanParams: Record<string, string | number | boolean> = {};
+    if (params) {
+      for (const [key, val] of Object.entries(params)) {
+        if (val !== undefined && val !== '') {
+          cleanParams[key] = val as string | number | boolean;
+        }
+      }
+      const queryText = params.q ?? params.search;
+      if (queryText !== undefined && String(queryText).trim() !== '') {
+        cleanParams.q = String(queryText).trim();
+      }
+    }
+    return this.http.get('/api/v1/users/options', {
+      params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined,
+    });
+  }
 
   async getUsers(params?: UserQueryParams): Promise<any> {
     const cleanParams: Record<string, string | number | boolean> = {};

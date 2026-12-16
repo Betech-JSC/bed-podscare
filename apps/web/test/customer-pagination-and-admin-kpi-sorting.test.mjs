@@ -76,8 +76,9 @@ describe('OpenSpec: customer-pagination-and-admin-kpi-sorting Frontend Verificat
       'Must have perPage state supporting number | "all"'
     );
     assert.ok(
-      content.includes("queryKey: ['customers', search.trim(), page, perPage]"),
-      'useQuery key must include search.trim(), page, perPage'
+      content.includes("queryKey: ['customers', debouncedSearch.trim(), page, perPage]") ||
+        content.includes("queryKey: ['customers', search.trim(), page, perPage]"),
+      'useQuery key must include debouncedSearch.trim() (or search.trim()), page, perPage'
     );
     assert.ok(
       content.includes('per_page: perPage'),

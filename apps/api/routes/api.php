@@ -90,6 +90,7 @@ Route::prefix('v1')->group(function () {
 
         // Users & Role Management
         Route::middleware('role:admin,super_admin,technician,tech,cskh,inventory,qc')->group(function () {
+            Route::get('/users/options', [UserController::class, 'options'])->name('api.v1.users.options');
             Route::get('/users', [UserController::class, 'index'])->name('api.v1.users.index');
         });
 
@@ -122,6 +123,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/customers/{id}/orders', [CustomerController::class, 'history'])->name('api.v1.customers.orders');
 
         // Repair Orders & FSM Workflow
+        Route::get('/orders/sidebar-counts', [OrderController::class, 'sidebarCounts'])->name('api.v1.orders.sidebar_counts');
+        Route::get('/repairs/sidebar-counts', [OrderController::class, 'sidebarCounts'])->name('api.v1.repairs.sidebar_counts');
         Route::get('/orders', [OrderController::class, 'index'])->name('api.v1.orders.index');
         Route::get('/repairs', [OrderController::class, 'index'])->name('api.v1.repairs.index');
         Route::post('/orders', [OrderController::class, 'store'])->name('api.v1.orders.store');
@@ -183,12 +186,15 @@ Route::prefix('v1')->group(function () {
         Route::post('/qc', [QcController::class, 'store'])->name('api.v1.qc.store');
 
         // Inventory
+        Route::get('/inventory/parts/options', [InventoryController::class, 'partsOptions'])->name('api.v1.inventory.parts.options');
         Route::get('/inventory/parts', [InventoryController::class, 'parts'])->name('api.v1.inventory.parts.index');
         Route::get('/inventory/parts/{id}', [InventoryController::class, 'showPart'])->name('api.v1.inventory.parts.show');
+        Route::get('/inventory/daily-summary', [InventoryController::class, 'dailySummary'])->name('api.v1.inventory.daily_summary');
         Route::get('/inventory/transactions', [InventoryController::class, 'transactions'])->name('api.v1.inventory.transactions.index');
         Route::post('/inventory/transactions', [InventoryController::class, 'createTransaction'])->name('api.v1.inventory.transactions.store');
 
         // Suppliers & Accounts Payable
+        Route::get('/suppliers/options', [SupplierController::class, 'options'])->name('api.v1.suppliers.options');
         Route::get('/suppliers', [SupplierController::class, 'index'])->name('api.v1.suppliers.index');
         Route::post('/suppliers', [SupplierController::class, 'store'])->name('api.v1.suppliers.store');
         Route::get('/suppliers/{id}', [SupplierController::class, 'show'])->name('api.v1.suppliers.show');
@@ -270,6 +276,7 @@ Route::prefix('v1')->group(function () {
         // Staff KPI & Performance
         Route::get('/kpi', [KpiController::class, 'dashboard'])->name('api.v1.kpi.index');
         Route::get('/kpi/dashboard', [KpiController::class, 'dashboard'])->name('api.v1.kpi.dashboard');
+        Route::get('/kpi/orders-breakdown', [KpiController::class, 'ordersBreakdown'])->name('api.v1.kpi.orders_breakdown');
         Route::get('/kpi/staff', [KpiController::class, 'staff'])->name('api.v1.kpi.staff');
 
         // SaaS Subscription & Billing
@@ -326,23 +333,4 @@ Route::prefix('v1')->group(function () {
         });
     });
 });
-
-// --- 3. THREADS AUTO-PUBLISHING SYSTEM ROUTES (Track 1 & Track 3) ---
-if (file_exists(__DIR__ . '/threads_accounts.php')) {
-    require __DIR__ . '/threads_accounts.php';
-}
-
-if (file_exists(__DIR__ . '/threads_posts.php')) {
-    $threadsPostsRouteContent = (string) file_get_contents(__DIR__ . '/threads_posts.php');
-    if (str_contains($threadsPostsRouteContent, "'v1") || str_contains($threadsPostsRouteContent, '"v1')) {
-        require __DIR__ . '/threads_posts.php';
-    } else {
-        Route::prefix('v1')->group(__DIR__ . '/threads_posts.php');
-    }
-}
-
-// --- 4. THREADS TRAFFIC DISCOVERY & MULTI-ACCOUNT SEEDING ROUTES ---
-if (file_exists(__DIR__ . '/threads_seeding.php')) {
-    require __DIR__ . '/threads_seeding.php';
-}
 

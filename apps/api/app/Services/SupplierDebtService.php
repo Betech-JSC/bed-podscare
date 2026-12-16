@@ -21,7 +21,12 @@ class SupplierDebtService
     {
         $query = SupplierDebtTransaction::where('tenant_id', $tenantId)
             ->where('supplier_id', $supplierId)
-            ->with(['goodsReceipt', 'cashTransaction', 'createdByUser', 'branch'])
+            ->with([
+                'goodsReceipt:id,receipt_code,final_amount',
+                'cashTransaction:id,transaction_code,amount,payment_method',
+                'createdByUser:id,name',
+                'branch:id,name,code',
+            ])
             ->orderBy('id', 'desc');
 
         $type = $filters['transaction_type'] ?? $filters['type'] ?? null;
@@ -67,7 +72,7 @@ class SupplierDebtService
             );
         }
 
-        $perPage = max(1, min(500, (int) ($filters['per_page'] ?? 15)));
+        $perPage = max(1, min(100, (int) ($filters['per_page'] ?? 15)));
         $page = max(1, (int) ($filters['page'] ?? 1));
 
         return $query->paginate($perPage, ['*'], 'page', $page);

@@ -73,27 +73,20 @@ class KpiTest extends TestCase
                 'success',
                 'message',
                 'data' => [
-                    'summary' => [
-                        'active_orders',
-                        'intake_today',
-                        'today_orders',
-                        'monthly_revenue',
-                        'monthly_revenue_formatted',
-                        'completion_rate',
-                        'total_orders',
-                        'completed_orders',
-                    ],
                     'active_orders',
                     'intake_today',
                     'today_orders',
                     'monthly_revenue',
                     'monthly_revenue_formatted',
                     'completion_rate',
+                    'total_orders',
+                    'completed_orders',
                     'status_distribution',
                     'workload_by_status',
                     'revenue_chart',
                 ],
             ]);
+        $this->assertArrayNotHasKey('summary', $response->json('data'));
     }
 
     /**

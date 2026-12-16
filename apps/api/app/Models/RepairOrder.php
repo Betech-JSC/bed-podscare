@@ -68,6 +68,23 @@ class RepairOrder extends Model
         'estimated_price',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (RepairOrder $order): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $order->tenant_id !== null ? (int) $order->tenant_id : null,
+                ['kpi', 'shift', 'saas', 'platform']
+            );
+        });
+
+        static::deleted(function (RepairOrder $order): void {
+            \App\Services\DashboardCacheService::invalidate(
+                $order->tenant_id !== null ? (int) $order->tenant_id : null,
+                ['kpi', 'shift', 'saas', 'platform']
+            );
+        });
+    }
+
     public function getEstimatedPriceAttribute()
     {
         return (float) ($this->total_price ?? 0);

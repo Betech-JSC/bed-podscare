@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Support\CatalogCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,23 +21,34 @@ class BranchController extends Controller
         $user = $request->user('sanctum') ?? $request->user();
 
         if ($user) {
-            $query = Branch::where('is_active', true);
-            if ($user->role !== 'super_admin' && ! empty($user->tenant_id)) {
-                $masterTenantId = \App\Models\Scopes\TenantScope::resolveMasterTenantId();
-                $isMaster = $masterTenantId && (int) $user->tenant_id === (int) $masterTenantId;
-                $query->where(function ($tq) use ($user, $isMaster) {
-                    $tq->where('tenant_id', $user->tenant_id);
-                    if ($isMaster) {
-                        $tq->orWhereNull('tenant_id');
-                    }
-                });
-            }
-            $branches = $query->withCount(['users', 'repairOrders'])->get();
+            $scopeKey = $user->role === 'super_admin'
+                ? 'auth:super_admin'
+                : 'auth:tenant:' . ((int) ($user->tenant_id ?? 0));
+
+            $branches = CatalogCache::remember('branches', $scopeKey, 60, function () use ($user) {
+                $query = Branch::where('is_active', true);
+                if ($user->role !== 'super_admin' && ! empty($user->tenant_id)) {
+                    $masterTenantId = \App\Models\Scopes\TenantScope::resolveMasterTenantId();
+                    $isMaster = $masterTenantId && (int) $user->tenant_id === (int) $masterTenantId;
+                    $query->where(function ($tq) use ($user, $isMaster) {
+                        $tq->where('tenant_id', $user->tenant_id);
+                        if ($isMaster) {
+                            $tq->orWhereNull('tenant_id');
+                        }
+                    });
+                }
+
+                return $query->withCount(['users', 'repairOrders'])->get();
+            });
         } else {
-            $branches = Branch::withoutGlobalScopes()
-                ->where('is_active', true)
-                ->get(['id', 'tenant_id', 'code', 'name', 'address', 'phone', 'is_active', 'created_at', 'updated_at']);
-            $branches->each->makeHidden(['users', 'users_count', 'repair_orders_count']);
+            $branches = CatalogCache::remember('branches', 'public', 300, function () {
+                $list = Branch::withoutGlobalScopes()
+                    ->where('is_active', true)
+                    ->get(['id', 'tenant_id', 'code', 'name', 'address', 'phone', 'is_active', 'created_at', 'updated_at']);
+                $list->each->makeHidden(['users', 'users_count', 'repair_orders_count']);
+
+                return $list;
+            });
         }
 
         return $this->success($branches, 'Lấy danh sách chi nhánh thành công.');
@@ -120,9 +132,7 @@ class BranchController extends Controller
 
         $branch = DB::transaction(function () use ($tenant, $validated, $request) {
             if ($tenant) {
-                $quotaService = app(\App\Services\QuotaService::class);
-                $quotaService->checkSubscriptionActive($tenant);
-                $quotaService->checkBranchQuota($tenant);
+                app(\App\Services\QuotaService::class)->checkBranchQuota($tenant);
             }
 
             $branch = Branch::create($validated);

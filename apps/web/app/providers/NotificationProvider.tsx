@@ -71,12 +71,23 @@ export function useSocketNotifications(
   const [isConnected, setIsConnected] = useState<boolean>(false);
 
   // Tính toán danh sách các private channels tương ứng với tenant, chi nhánh, vai trò và user
-  const activeChannels = useMemo<string[]>(() => {
+  const rawChannels = useMemo<string[]>(() => {
     if (!enabled) {
       return [];
     }
     return computeTargetChannels(tenantId, branchId, role, userId);
   }, [enabled, tenantId, branchId, role, userId]);
+
+  // Ổn định tham chiếu mảng channels theo chuỗi khóa để không ngắt/mở lại WebSocket khi /auth/me hydrate thêm field
+  const channelsKey = rawChannels.join('|');
+  const activeChannels = useMemo<string[]>(
+    () => (channelsKey ? channelsKey.split('|') : []),
+    [channelsKey]
+  );
+
+  // Giữ callback trong ref để đổi callback không làm disconnect/reconnect Reverb WebSocket
+  const onOperationalEventRef = useRef(onOperationalEvent);
+  onOperationalEventRef.current = onOperationalEvent;
 
   // Lắng nghe realtime event bus cục bộ, Reverb WebSocket và CustomEvent từ window
   useEffect(() => {
@@ -87,7 +98,7 @@ export function useSocketNotifications(
 
     const unsubscribe = realtimeEventBus.subscribe(({ eventName, payload }) => {
       if (isOperationalEventWhitelisted(eventName, payload)) {
-        onOperationalEvent?.(payload, eventName);
+        onOperationalEventRef.current?.(payload, eventName);
       }
     });
 
@@ -102,7 +113,7 @@ export function useSocketNotifications(
           detail.eventName ||
           (payload?.type ? `order.${payload.type}` : 'order.operational');
         if (payload && isOperationalEventWhitelisted(evName, payload)) {
-          onOperationalEvent?.(payload, evName);
+          onOperationalEventRef.current?.(payload, evName);
         }
       }
     };
@@ -120,7 +131,7 @@ export function useSocketNotifications(
             setIsConnected(connected);
           },
           onEvent: (eventName, payload) => {
-            onOperationalEvent?.(payload, eventName);
+            onOperationalEventRef.current?.(payload, eventName);
           },
         });
         reverbClient.setChannels(activeChannels);
@@ -144,7 +155,7 @@ export function useSocketNotifications(
         reverbClient.disconnect();
       }
     };
-  }, [enabled, onOperationalEvent, activeChannels]);
+  }, [enabled, channelsKey, activeChannels]);
 
   // Hàm phát sự kiện giả lập / thử nghiệm
   const dispatchEvent = useCallback(
@@ -251,15 +262,23 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
   initialNotifications,
   enabled = true,
 }) => {
+  const normalizedSessionUserId =
+    explicitUserId !== null && explicitUserId !== undefined ? String(explicitUserId).trim() : null;
+  const normalizedSessionTenantId =
+    explicitTenantId !== null && explicitTenantId !== undefined
+      ? String(explicitTenantId).trim()
+      : null;
+  const normalizedSessionRole = normalizeNotificationRole(explicitRole) || null;
+
   const sessionKey = useMemo(
     () =>
       buildNotificationSessionKey({
         enabled,
-        userId: explicitUserId,
-        tenantId: explicitTenantId,
-        role: explicitRole,
+        userId: normalizedSessionUserId,
+        tenantId: normalizedSessionTenantId,
+        role: normalizedSessionRole,
       }),
-    [enabled, explicitUserId, explicitTenantId, explicitRole]
+    [enabled, normalizedSessionUserId, normalizedSessionTenantId, normalizedSessionRole]
   );
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
@@ -267,6 +286,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
   );
   const [boundSessionKey, setBoundSessionKey] = useState<string>(sessionKey);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const hasInitialLoadedRef = useRef<boolean>(false);
 
   // Tích hợp bộ phát âm thanh Web Audio Chime (Zero-Latency Audio Synthesizer)
   const { isMuted, toggleMute, setIsMuted, playChime } = useAudioChime();
@@ -297,6 +317,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
         refreshTimeoutRef.current = null;
       }
       processedEventIdsRef.current.clear();
+      hasInitialLoadedRef.current = false;
       setNotifications([]);
       setBoundSessionKey(sessionKey);
     }
@@ -317,7 +338,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
   }, [isolatedNotifications]);
 
   // Tải danh sách thông báo thực tế từ REST API (đã cô lập 3 tầng ở Backend + kiểm tra thế hệ phiên ở Client)
-  const refreshNotifications = useCallback(async () => {
+  const refreshNotifications = useCallback(async (options?: { silent?: boolean }) => {
     if (!enabled) {
       setNotifications([]);
       return;
@@ -338,9 +359,12 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
 
     const requestGeneration = sessionGenerationRef.current;
     const requestSessionKey = sessionKey;
+    const shouldToggleLoading = !options?.silent && !hasInitialLoadedRef.current;
 
     try {
-      setIsLoading(true);
+      if (shouldToggleLoading) {
+        setIsLoading(true);
+      }
       const params: Record<string, any> = { per_page: 30 };
       if (
         normalizedRole === 'admin' &&
@@ -444,7 +468,10 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
       setBoundSessionKey(requestSessionKey);
     } finally {
       if (requestGeneration === sessionGenerationRef.current) {
-        setIsLoading(false);
+        hasInitialLoadedRef.current = true;
+        if (shouldToggleLoading) {
+          setIsLoading(false);
+        }
       }
     }
   }, [
@@ -555,7 +582,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
           targetGeneration === sessionGenerationRef.current &&
           activeSessionKeyRef.current === targetSessionKey
         ) {
-          void refreshNotifications();
+          void refreshNotifications({ silent: true });
         }
       }, 400);
     },
@@ -586,17 +613,17 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
 
     void refreshNotifications();
 
-    // Chỉ bật chu kỳ polling 15 giây khi WebSocket chưa kết nối (!isConnected)
+    // Chỉ bật chu kỳ polling 15 giây khi WebSocket chưa kết nối (!isConnected) — chạy silent để không gây full-tree re-render
     let interval: ReturnType<typeof setInterval> | null = null;
     if (!isConnected) {
       interval = setInterval(() => {
-        void refreshNotifications();
+        void refreshNotifications({ silent: true });
       }, 15000);
     }
 
-    // Tự động tải lại khi người dùng quay lại tab trình duyệt
+    // Tự động tải lại (silent) khi người dùng quay lại tab trình duyệt
     const handleFocus = () => {
-      void refreshNotifications();
+      void refreshNotifications({ silent: true });
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleFocus);
@@ -700,25 +727,43 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
     [dispatchEvent]
   );
 
+  const contextValue = useMemo(
+    () => ({
+      notifications: isolatedNotifications,
+      unreadCount,
+      isMuted,
+      toggleMute,
+      setIsMuted,
+      playChime,
+      markAsRead,
+      markAllAsRead,
+      handleNotificationClick,
+      activeChannels,
+      isConnected,
+      dispatchMockEvent,
+      refreshNotifications,
+      isLoading,
+    }),
+    [
+      isolatedNotifications,
+      unreadCount,
+      isMuted,
+      toggleMute,
+      setIsMuted,
+      playChime,
+      markAsRead,
+      markAllAsRead,
+      handleNotificationClick,
+      activeChannels,
+      isConnected,
+      dispatchMockEvent,
+      refreshNotifications,
+      isLoading,
+    ]
+  );
+
   return (
-    <NotificationContext.Provider
-      value={{
-        notifications: isolatedNotifications,
-        unreadCount,
-        isMuted,
-        toggleMute,
-        setIsMuted,
-        playChime,
-        markAsRead,
-        markAllAsRead,
-        handleNotificationClick,
-        activeChannels,
-        isConnected,
-        dispatchMockEvent,
-        refreshNotifications,
-        isLoading,
-      }}
-    >
+    <NotificationContext.Provider value={contextValue}>
       {children}
     </NotificationContext.Provider>
   );

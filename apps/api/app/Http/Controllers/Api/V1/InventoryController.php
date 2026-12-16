@@ -149,7 +149,7 @@ class InventoryController extends Controller
             ], 'Lấy danh sách linh kiện kho thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $parts = $query->orderBy('parts.name')->paginate($perPage);
 
         if (! $isAdmin) {
@@ -162,6 +162,197 @@ class InventoryController extends Controller
         $paginated['summary'] = $summary;
 
         return $this->success($paginated, 'Lấy danh sách linh kiện kho thành công.');
+    }
+
+    /**
+     * Danh sách gọn linh kiện kho phục vụ dropdown/select (nhập kho, xuất kho, KTV).
+     */
+    public function partsOptions(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = $user && in_array($user->role, ['admin', 'super_admin'], true);
+
+        $targetBranchId = null;
+        if ($isAdmin) {
+            if ($request->has('branch_id') && $request->input('branch_id') !== 'all') {
+                $targetBranchId = (int) $request->input('branch_id');
+            } elseif ($user?->branch_id) {
+                $targetBranchId = (int) $user->branch_id;
+            }
+        } else {
+            if (empty($user?->branch_id)) {
+                return $this->failure('Tài khoản nhân sự chưa được phân công chi nhánh làm việc.', 422);
+            }
+            $targetBranchId = (int) $user->branch_id;
+        }
+
+        $query = Part::where('parts.is_active', true);
+
+        $baseCols = ['parts.id', 'parts.sku', 'parts.name', 'parts.category', 'parts.unit', 'parts.retail_price'];
+        if ($isAdmin) {
+            $baseCols[] = 'parts.cost_price';
+        }
+
+        if ($targetBranchId) {
+            $query->leftJoin('branch_parts', function ($join) use ($targetBranchId) {
+                $join->on('parts.id', '=', 'branch_parts.part_id')
+                     ->where('branch_parts.branch_id', '=', $targetBranchId);
+            })->select(array_merge($baseCols, [
+                DB::raw('COALESCE(branch_parts.stock_quantity, 0) as stock_quantity'),
+            ]));
+        } else {
+            $query->select(array_merge($baseCols, ['parts.stock_quantity']));
+        }
+
+        if ($cat = $request->input('category')) {
+            if ($cat !== 'all') {
+                $query->where('parts.category', $cat);
+            }
+        }
+
+        $rawSearch = $request->input('q') ?? $request->input('search');
+        $search = trim((string) $rawSearch);
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('parts.name', 'like', "%{$search}%")
+                  ->orWhere('parts.sku', 'like', "%{$search}%");
+            });
+        }
+
+        $limit = max(1, min(200, (int) $request->input('limit', 50)));
+        $items = $query->orderBy('parts.name', 'asc')->limit($limit)->get();
+
+        if (! $isAdmin) {
+            $items->each(function (Part $part) {
+                $part->makeHidden('cost_price');
+            });
+        }
+
+        return $this->success($items, 'Lấy danh sách tùy chọn linh kiện thành công.');
+    }
+
+    /**
+     * Tổng hợp nhanh xuất linh kiện theo đơn trong ngày (thay cho 2 lần per_page=all ở /inventory).
+     */
+    public function dailySummary(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = $user && in_array($user->role, ['admin', 'super_admin'], true);
+
+        $targetBranchId = null;
+        if ($isAdmin) {
+            $rawBranch = $request->input('branch_id');
+            if ($rawBranch !== null && $rawBranch !== '' && $rawBranch !== 'all') {
+                $targetBranchId = (int) $rawBranch;
+            }
+        } else {
+            if (empty($user?->branch_id)) {
+                return $this->failure('Tài khoản nhân sự chưa được phân công chi nhánh làm việc.', 422);
+            }
+            $targetBranchId = (int) $user->branch_id;
+        }
+
+        $tz = 'Asia/Ho_Chi_Minh';
+        $rawDate = trim((string) $request->input('date', ''));
+        try {
+            $dateObj = ($rawDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate))
+                ? \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $rawDate, $tz)
+                : \Illuminate\Support\Carbon::today($tz);
+        } catch (\Throwable) {
+            $dateObj = \Illuminate\Support\Carbon::today($tz);
+        }
+
+        $dateStr = $dateObj->toDateString();
+        $startOfDay = $dateObj->copy()->startOfDay();
+        $endOfDay = $dateObj->copy()->endOfDay();
+
+        $baseQuery = InventoryTransaction::query()
+            ->where('inventory_transactions.transaction_type', 'export_repair')
+            ->whereBetween('inventory_transactions.created_at', [$startOfDay, $endOfDay]);
+
+        if ($user && $user->role !== 'super_admin' && ! empty($user->tenant_id)) {
+            $masterTenantId = \App\Models\Scopes\TenantScope::resolveMasterTenantId();
+            $isMaster = $masterTenantId && (int) $user->tenant_id === (int) $masterTenantId;
+
+            $baseQuery->whereHas('part', function ($pq) use ($user, $isMaster) {
+                $pq->withoutGlobalScopes()->where(function ($sub) use ($user, $isMaster) {
+                    $sub->where('parts.tenant_id', $user->tenant_id);
+                    if ($isMaster) {
+                        $sub->orWhereNull('parts.tenant_id');
+                    }
+                });
+            })->whereHas('branch', function ($bq) use ($user, $isMaster) {
+                $bq->withoutGlobalScopes()->where(function ($sub) use ($user, $isMaster) {
+                    $sub->where('branches.tenant_id', $user->tenant_id);
+                    if ($user->branch_id) {
+                        $sub->orWhere('branches.id', $user->branch_id);
+                    }
+                    if ($isMaster) {
+                        $sub->orWhereNull('branches.tenant_id');
+                    }
+                });
+            });
+        }
+
+        if ($targetBranchId) {
+            $baseQuery->where('inventory_transactions.branch_id', $targetBranchId);
+        }
+
+        $agg = (clone $baseQuery)->selectRaw('
+            COUNT(*) as export_repair_count,
+            COALESCE(SUM(ABS(inventory_transactions.quantity)), 0) as total_deducted_qty,
+            COUNT(DISTINCT inventory_transactions.repair_order_id) as order_count
+        ')->first();
+
+        $recent = (clone $baseQuery)
+            ->with([
+                'part:id,sku,name,category,unit',
+                'repairOrder:id,order_code,device_model_id,issue_description',
+                'repairOrder.deviceModel:id,name,category',
+            ])
+            ->select([
+                'id',
+                'part_id',
+                'branch_id',
+                'repair_order_id',
+                'quantity',
+                'notes',
+                'created_at',
+            ])
+            ->latest('id')
+            ->limit(6)
+            ->get()
+            ->map(function (InventoryTransaction $tx) {
+                $order = $tx->repairOrder;
+                $part = $tx->part;
+
+                return [
+                    'id'              => "tx-{$tx->id}",
+                    'transaction_id'  => $tx->id,
+                    'repair_order_id' => $tx->repair_order_id,
+                    'order_code'      => $order?->order_code ?? 'Đơn sửa chữa',
+                    'device_name'     => $order?->deviceModel?->name ?? ($part?->category ?? 'Thiết bị'),
+                    'issue_text'      => $order?->issue_description
+                        ?: preg_replace('/^Tự động trừ kho khi tạo đơn[^:]*:\s*/iu', '', (string) ($tx->notes ?? ''))
+                        ?: 'Thay thế linh kiện theo lỗi',
+                    'part_id'         => $tx->part_id,
+                    'part_sku'        => $part?->sku ?? "SKU-{$tx->part_id}",
+                    'part_name'       => $part?->name ?? "Linh kiện #{$tx->part_id}",
+                    'quantity'        => max(1, abs((int) $tx->quantity)),
+                    'unit'            => $part?->unit ?? 'Cái',
+                    'created_at'      => $tx->created_at?->toIso8601String(),
+                ];
+            })
+            ->values();
+
+        return $this->success([
+            'date'                => $dateStr,
+            'branch_id'           => $targetBranchId,
+            'export_repair_count' => (int) ($agg->export_repair_count ?? 0),
+            'total_deducted_qty'  => (int) ($agg->total_deducted_qty ?? 0),
+            'order_count'         => (int) ($agg->order_count ?? 0),
+            'recent_deductions'   => $recent,
+        ], 'Lấy tổng hợp xuất linh kiện trong ngày thành công.');
     }
 
     /**
@@ -199,7 +390,13 @@ class InventoryController extends Controller
         $user = $request->user();
         $isAdmin = $user && in_array($user->role, ['admin', 'super_admin'], true);
 
-        $query = InventoryTransaction::with(['part', 'branch', 'repairOrder.deviceModel:id,name,category', 'createdByUser:id,name']);
+        $query = InventoryTransaction::with([
+            'part:id,sku,name,category,unit,cost_price',
+            'branch:id,name,code',
+            'repairOrder:id,order_code,device_model_id,issue_description,status',
+            'repairOrder.deviceModel:id,name,category',
+            'createdByUser:id,name',
+        ]);
 
         if ($user && $user->role !== 'super_admin' && ! empty($user->tenant_id)) {
             $masterTenantId = \App\Models\Scopes\TenantScope::resolveMasterTenantId();
@@ -309,7 +506,7 @@ class InventoryController extends Controller
             ], 'Lấy lịch sử giao dịch kho thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $transactions = $query->latest('id')->paginate($perPage);
 
         if (! $isAdmin) {

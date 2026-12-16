@@ -12,6 +12,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\SystemSetting;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\DashboardCacheService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,70 +23,95 @@ class PlatformBillingController extends Controller
      */
     public function billingStats(Request $request): JsonResponse
     {
-        $activeTenants = Tenant::where('status', 'active')
-            ->where(function ($q) {
-                $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            })->get();
+        $payload = DashboardCacheService::remember(
+            'platform',
+            'platform_billing_stats',
+            0,
+            null,
+            [],
+            60,
+            function (): array {
+                $now = now();
+                $nowStr = $now->toDateTimeString();
+                $in7DaysStr = $now->copy()->addDays(7)->toDateTimeString();
 
-        $planIds = $activeTenants
-            ->filter(fn ($t) => $t->plan && $t->plan !== 'trial')
-            ->map(fn ($t) => (string) ($t->current_plan_id ?? $t->plan))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+                $activeTenants = Tenant::where('status', 'active')
+                    ->where(function ($q) use ($now) {
+                        $q->whereNull('expires_at')->orWhere('expires_at', '>', $now);
+                    })
+                    ->get(['id', 'plan', 'current_plan_id']);
 
-        $plansById = ! empty($planIds)
-            ? SubscriptionPlan::whereIn('id', $planIds)->get()->keyBy('id')
-            : collect();
+                $planIds = $activeTenants
+                    ->filter(fn ($t) => $t->plan && $t->plan !== 'trial')
+                    ->map(fn ($t) => (string) ($t->current_plan_id ?? $t->plan))
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
 
-        $mrr = 0.0;
-        foreach ($activeTenants as $t) {
-            if ($t->plan && $t->plan !== 'trial') {
-                $lookupKey = (string) ($t->current_plan_id ?? $t->plan);
-                $plan = $plansById->get($lookupKey);
-                if ($plan) {
-                    $mrr += (float) ($plan->price_monthly > 0 ? $plan->price_monthly : $plan->price);
+                $plansById = ! empty($planIds)
+                    ? SubscriptionPlan::whereIn('id', $planIds)->get(['id', 'price_monthly', 'price'])->keyBy('id')
+                    : collect();
+
+                $mrr = 0.0;
+                foreach ($activeTenants as $t) {
+                    if ($t->plan && $t->plan !== 'trial') {
+                        $lookupKey = (string) ($t->current_plan_id ?? $t->plan);
+                        $plan = $plansById->get($lookupKey);
+                        if ($plan) {
+                            $mrr += (float) ($plan->price_monthly > 0 ? $plan->price_monthly : $plan->price);
+                        }
+                    }
                 }
-            }
-        }
 
-        $activeStoresCount = Tenant::where('status', 'active')->count();
-        $totalStoresCount = Tenant::count();
-        $expiringSoonCount = Tenant::where('status', 'active')
-            ->whereNotNull('expires_at')
-            ->whereBetween('expires_at', [now(), now()->addDays(7)])
-            ->count();
+                $tenantCounts = Tenant::query()
+                    ->selectRaw(
+                        "COUNT(*) as total_stores_count,
+                        SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_stores_count,
+                        SUM(CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at BETWEEN ? AND ? THEN 1 ELSE 0 END) as expiring_soon_count",
+                        [$nowStr, $in7DaysStr]
+                    )
+                    ->first();
 
-        $weeklySepayTransactionsCount = SepayTransaction::where('created_at', '>=', now()->subDays(7))->count();
+                $activeStoresCount = (int) ($tenantCounts->active_stores_count ?? 0);
+                $totalStoresCount = (int) ($tenantCounts->total_stores_count ?? 0);
+                $expiringSoonCount = (int) ($tenantCounts->expiring_soon_count ?? 0);
 
-        $expiringStores = Tenant::where('status', 'active')
-            ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now()->addDays(14))
-            ->orderBy('expires_at', 'asc')
-            ->get()
-            ->map(function ($t) {
+                $weeklySepayTransactionsCount = SepayTransaction::where('created_at', '>=', $now->copy()->subDays(7))->count();
+
+                $expiringStores = Tenant::where('status', 'active')
+                    ->whereNotNull('expires_at')
+                    ->where('expires_at', '<=', $now->copy()->addDays(14))
+                    ->orderBy('expires_at', 'asc')
+                    ->get(['id', 'code', 'name', 'hotline', 'phone', 'plan', 'expires_at'])
+                    ->map(function ($t) use ($now) {
+                        return [
+                            'id'             => $t->id,
+                            'code'           => $t->code,
+                            'name'           => $t->name,
+                            'phone'          => $t->hotline ?? $t->phone ?? '',
+                            'plan'           => $t->plan ?? 'trial',
+                            'expires_at'     => $t->expires_at?->toISOString(),
+                            'days_remaining' => max(0, (int) $now->diffInDays($t->expires_at, false)),
+                        ];
+                    })
+                    ->values()
+                    ->all();
+
                 return [
-                    'id'             => $t->id,
-                    'code'           => $t->code,
-                    'name'           => $t->name,
-                    'phone'          => $t->hotline ?? $t->phone ?? '',
-                    'plan'           => $t->plan ?? 'trial',
-                    'expires_at'     => $t->expires_at?->toISOString(),
-                    'days_remaining' => max(0, (int) now()->diffInDays($t->expires_at, false)),
+                    'mrr'                             => $mrr,
+                    'mrr_formatted'                   => number_format($mrr, 0, ',', '.') . ' ₫',
+                    'mrr_growth_percentage'           => 0,
+                    'active_stores_count'             => $activeStoresCount,
+                    'total_stores_count'              => $totalStoresCount,
+                    'expiring_soon_count'             => $expiringSoonCount,
+                    'weekly_sepay_transactions_count' => $weeklySepayTransactionsCount,
+                    'expiring_stores'                 => $expiringStores,
                 ];
-            });
+            }
+        );
 
-        return $this->success([
-            'mrr'                             => $mrr,
-            'mrr_formatted'                   => number_format($mrr, 0, ',', '.') . ' ₫',
-            'mrr_growth_percentage'           => 0,
-            'active_stores_count'             => $activeStoresCount,
-            'total_stores_count'              => $totalStoresCount,
-            'expiring_soon_count'             => $expiringSoonCount,
-            'weekly_sepay_transactions_count' => $weeklySepayTransactionsCount,
-            'expiring_stores'                 => $expiringStores,
-        ], 'Lấy số liệu tài chính sàn thành công.');
+        return $this->success($payload, 'Lấy số liệu tài chính sàn thành công.');
     }
 
     /**
@@ -93,7 +119,11 @@ class PlatformBillingController extends Controller
      */
     public function transactions(Request $request): JsonResponse
     {
-        $query = SaasInvoice::with(['tenant', 'plan', 'sepayTransactions']);
+        $query = SaasInvoice::with([
+            'tenant:id,code,name',
+            'plan:id,name',
+            'sepayTransactions:id,saas_invoice_id,bank_brand,sepay_transaction_id',
+        ]);
 
         $rawSearch = $request->input('q') ?? $request->input('search');
         if ($rawSearch !== null && trim((string) $rawSearch) !== '') {
@@ -155,7 +185,7 @@ class PlatformBillingController extends Controller
             ], 'Lấy danh sách giao dịch thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $paginator = $query->latest('id')->paginate($perPage);
 
         $mappedData = $paginator->getCollection()->map($mapInvoice);

@@ -209,26 +209,33 @@ class OrderBatchGroupTest extends TestCase
         $foundOrder1 = $items->firstWhere('id', $order1->id);
         $foundSolo = $items->firstWhere('id', $soloOrder->id);
 
+        // Wave 1 slim list trả về batch_orders_count thay vì nhúng full batch_orders
         $this->assertNotNull($foundOrder1);
-        $this->assertCount(2, $foundOrder1['batch_orders']);
+        $this->assertSame(2, (int) ($foundOrder1['batch_orders_count'] ?? 0));
+        $this->assertArrayNotHasKey('batch_orders', $foundOrder1);
 
-        $batchOrder1 = collect($foundOrder1['batch_orders'])->firstWhere('id', $order1->id);
-        $batchOrder2 = collect($foundOrder1['batch_orders'])->firstWhere('id', $order2->id);
+        $this->assertNotNull($foundSolo);
+        $this->assertSame(0, (int) ($foundSolo['batch_orders_count'] ?? 0));
 
+        // Khi truyền ?include=full, index trả về batch_orders (lightweight list relations)
+        $indexFullRes = $this->actingAs($this->cskhA1, 'sanctum')
+            ->getJson('/api/v1/orders?per_page=50&include=full');
+        $indexFullRes->assertStatus(200)->assertJsonPath('success', true);
+        $foundOrder1Full = collect($indexFullRes->json('data.data'))->firstWhere('id', $order1->id);
+        $this->assertNotNull($foundOrder1Full);
+        $this->assertCount(2, $foundOrder1Full['batch_orders']);
+
+        $batchOrder1 = collect($foundOrder1Full['batch_orders'])->firstWhere('id', $order1->id);
+        $batchOrder2 = collect($foundOrder1Full['batch_orders'])->firstWhere('id', $order2->id);
         $this->assertArrayHasKey('device_model', $batchOrder1);
         $this->assertArrayHasKey('customer', $batchOrder1);
         $this->assertArrayHasKey('technician', $batchOrder1);
         $this->assertArrayHasKey('branch', $batchOrder1);
         $this->assertArrayHasKey('payments', $batchOrder2);
-        $this->assertArrayHasKey('intake_checklists', $batchOrder1);
         $this->assertArrayHasKey('created_by_user', $batchOrder1);
         $this->assertArrayHasKey('tenant', $batchOrder1);
-        $this->assertCount(1, $batchOrder1['intake_checklists']);
         $this->assertCount(1, $batchOrder2['payments']);
         $this->assertEquals($this->tenantA->receipt_footer_note, $batchOrder1['tenant']['receipt_footer_note']);
-
-        $this->assertNotNull($foundSolo);
-        $this->assertEmpty($foundSolo['batch_orders']);
 
         $showRes = $this->actingAs($this->cskhA1, 'sanctum')
             ->getJson("/api/v1/orders/{$order1->id}");

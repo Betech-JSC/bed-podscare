@@ -5,8 +5,8 @@ import { Button, Icon, useToast } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
 import { usePodsCare } from '../providers';
 import {
+  defaultHttpClient,
   tenantService,
-  userService,
   type UserRecord,
 } from '@podscare/api-client';
 import {
@@ -44,7 +44,7 @@ const SAMPLE_DEMO_ORDER: RepairOrder = {
 
 export default function TenantBrandingPage() {
   const { toast } = useToast();
-  const { currentUser, role, updateTenantBranding, branches } = usePodsCare();
+  const { currentUser, role, updateTenantBranding, branches, ensureBranches } = usePodsCare();
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
 
@@ -152,11 +152,12 @@ export default function TenantBrandingPage() {
     if (!isAdmin) return;
     setLoadingTechnicians(true);
     try {
-      const res = await userService.getUsers({
-        role: 'technician',
-        is_active: true,
-        per_page: 'all',
-        all: true,
+      const res: any = await defaultHttpClient.get('/api/v1/users/options', {
+        params: {
+          role: 'technician',
+          is_active: true,
+          limit: 200,
+        },
       });
       const list = Array.isArray(res?.data?.data)
         ? res.data.data
@@ -179,7 +180,8 @@ export default function TenantBrandingPage() {
 
   useEffect(() => {
     loadSettings();
-  }, [loadSettings]);
+    void ensureBranches();
+  }, [loadSettings, ensureBranches]);
 
   useEffect(() => {
     loadTelegramRecipients();
@@ -626,7 +628,7 @@ export default function TenantBrandingPage() {
     <AppShell crumbName="Thương hiệu & Mẫu in">
       <div className="space-y-6 max-w-7xl mx-auto pb-16">
         {/* Header Banner */}
-        <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-xs">
+        <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 sm:p-7 shadow-card">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <span className="text-[11px] font-bold text-[#176b58] bg-[#e8f5f1] px-2.5 py-1 rounded-full uppercase tracking-wider inline-block mb-2">
@@ -671,7 +673,7 @@ export default function TenantBrandingPage() {
           {/* Left Column: Form & Upload Controls (7 cols) */}
           <div className="lg:col-span-7 space-y-6">
             {/* Card 1: Logo Upload & Management */}
-            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 shadow-xs">
+            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 shadow-card">
               <div className="flex items-center justify-between pb-3 border-b border-[#eef3f0] mb-4">
                 <div>
                   <h2 className="text-sm font-heading font-bold text-[#1c302b] m-0 flex items-center gap-2">
@@ -694,7 +696,7 @@ export default function TenantBrandingPage() {
                 {logoUrl ? (
                   <div className="p-4 rounded-[12px] bg-[#f9faf9] border border-[#e5ece8] flex flex-col sm:flex-row items-center gap-4 justify-between">
                     <div className="flex items-center gap-4">
-                      <div className="w-24 h-16 rounded-[8px] bg-white border border-[#d2ded8] flex items-center justify-center p-2 overflow-hidden shadow-xs">
+                      <div className="w-24 h-16 rounded-[8px] bg-white border border-[#d2ded8] flex items-center justify-center p-2 overflow-hidden shadow-card">
                         <img
                           src={logoUrl}
                           alt="Logo cửa hàng"
@@ -775,7 +777,7 @@ export default function TenantBrandingPage() {
             </div>
 
             {/* Card 2: Store Receipt Details Form */}
-            <form onSubmit={handleSaveSettings} className="rounded-[16px] bg-white border border-[#e5ece8] p-6 shadow-xs space-y-4">
+            <form onSubmit={handleSaveSettings} className="rounded-[16px] bg-white border border-[#e5ece8] p-6 shadow-card space-y-4">
               <div className="pb-3 border-b border-[#eef3f0]">
                 <h2 className="text-sm font-heading font-bold text-[#1c302b] m-0 flex items-center gap-2">
                   <Icon name="edit" size={16} />
@@ -966,7 +968,7 @@ export default function TenantBrandingPage() {
 
             {/* Card 3: Telegram Notifications for New Repair Orders & KTV Topic Dispatch (Admin only) */}
             {isAdmin && (
-              <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 shadow-xs space-y-5">
+              <div className="rounded-[16px] bg-white border border-[#e5ece8] p-6 shadow-card space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#eef3f0]">
                   <div>
                     <h2 className="text-sm font-heading font-bold text-[#1c302b] m-0">
@@ -1430,7 +1432,7 @@ export default function TenantBrandingPage() {
 
           {/* Right Column: Live Sticky Print Preview (5 cols) */}
           <div className="lg:col-span-5 sticky top-6 space-y-3">
-            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+            <div className="rounded-[16px] bg-white border border-[#e5ece8] p-4 sm:p-5 shadow-card">
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#eef3f0]">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-heading font-bold text-[#1c302b]">
@@ -1445,7 +1447,7 @@ export default function TenantBrandingPage() {
                     onClick={() => setPreviewFormat('k80')}
                     className={`px-2.5 py-1 text-[11px] font-bold rounded-[6px] transition-all ${
                       previewFormat === 'k80'
-                        ? 'bg-[#176b58] text-white shadow-xs'
+                        ? 'bg-[#176b58] text-white shadow-card'
                         : 'text-[#5c6e66] hover:text-[#1c302b]'
                     }`}
                   >
@@ -1456,7 +1458,7 @@ export default function TenantBrandingPage() {
                     onClick={() => setPreviewFormat('a4')}
                     className={`px-2.5 py-1 text-[11px] font-bold rounded-[6px] transition-all ${
                       previewFormat === 'a4'
-                        ? 'bg-[#176b58] text-white shadow-xs'
+                        ? 'bg-[#176b58] text-white shadow-card'
                         : 'text-[#5c6e66] hover:text-[#1c302b]'
                     }`}
                   >

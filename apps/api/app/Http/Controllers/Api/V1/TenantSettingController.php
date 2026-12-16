@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Support\CatalogCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -12,6 +13,26 @@ use Illuminate\Support\Str;
 class TenantSettingController extends Controller
 {
     /**
+     * Chuẩn hóa payload thông tin nhận diện thương hiệu của Tenant.
+     *
+     * @return array<string, mixed>
+     */
+    protected function formatTenantSettingsPayload(Tenant $tenant): array
+    {
+        return [
+            'tenant_id'           => $tenant->id,
+            'name'                => $tenant->name,
+            'code'                => $tenant->code,
+            'logo_url'            => $tenant->logo_url,
+            'hotline'             => $tenant->hotline,
+            'receipt_footer_note' => $tenant->receipt_footer_note,
+            'bank_code'           => $tenant->bank_code,
+            'bank_account_number' => $tenant->bank_account_number,
+            'bank_account_holder' => $tenant->bank_account_holder,
+        ];
+    }
+
+    /**
      * Lấy thông tin nhận diện thương hiệu của Tenant hiện tại.
      */
     public function getSettings(Request $request): JsonResponse
@@ -19,6 +40,27 @@ class TenantSettingController extends Controller
         $user = $request->user();
         if (! $user) {
             return $this->failure('Chưa xác thực danh tính.', 401);
+        }
+
+        if (! app()->environment('testing') && ! empty($user->tenant_id)) {
+            $tenantId = (int) $user->tenant_id;
+            $hostHash = md5(rtrim($request->getSchemeAndHttpHost() ?: (string) config('app.url', 'http://localhost'), '/'));
+
+            $payload = CatalogCache::remember("tenant_settings:{$tenantId}", $hostHash, 300, function () use ($user) {
+                $user->loadMissing('tenant');
+                $tenant = $user->tenant;
+                if (! $tenant) {
+                    return null;
+                }
+
+                return $this->formatTenantSettingsPayload($tenant);
+            });
+
+            if ($payload === null) {
+                return $this->failure('Không tìm thấy thông tin gian hàng.', 404);
+            }
+
+            return $this->success($payload, 'Lấy thông tin nhận diện thương hiệu thành công.');
         }
 
         $user->loadMissing('tenant');
@@ -31,17 +73,7 @@ class TenantSettingController extends Controller
             return $this->failure('Không tìm thấy thông tin gian hàng.', 404);
         }
 
-        return $this->success([
-            'tenant_id'           => $tenant->id,
-            'name'                => $tenant->name,
-            'code'                => $tenant->code,
-            'logo_url'            => $tenant->logo_url,
-            'hotline'             => $tenant->hotline,
-            'receipt_footer_note' => $tenant->receipt_footer_note,
-            'bank_code'           => $tenant->bank_code,
-            'bank_account_number' => $tenant->bank_account_number,
-            'bank_account_holder' => $tenant->bank_account_holder,
-        ], 'Lấy thông tin nhận diện thương hiệu thành công.');
+        return $this->success($this->formatTenantSettingsPayload($tenant), 'Lấy thông tin nhận diện thương hiệu thành công.');
     }
 
     /**
@@ -143,9 +175,9 @@ class TenantSettingController extends Controller
 
         if ($hasUploadFile) {
             $request->validate([
-                'logo'  => 'nullable|file|mimes:jpeg,png,jpg,svg,webp,svg+xml|max:5120',
-                'file'  => 'nullable|file|mimes:jpeg,png,jpg,svg,webp,svg+xml|max:5120',
-                'image' => 'nullable|file|mimes:jpeg,png,jpg,svg,webp,svg+xml|max:5120',
+                'logo'  => 'nullable|file|mimes:jpeg,png,jpg,webp|max:5120',
+                'file'  => 'nullable|file|mimes:jpeg,png,jpg,webp|max:5120',
+                'image' => 'nullable|file|mimes:jpeg,png,jpg,webp|max:5120',
             ]);
 
             $file = $request->file('logo') ?? $request->file('file') ?? $request->file('image');
@@ -193,19 +225,17 @@ class TenantSettingController extends Controller
                 $mimeSub = strtolower($matches[1]);
                 $encodedData = $matches[2];
                 $allowedMimes = [
-                    'png'      => 'png',
-                    'jpeg'     => 'jpg',
-                    'jpg'      => 'jpg',
-                    'webp'     => 'webp',
-                    'svg+xml'  => 'svg',
-                    'svg'      => 'svg',
+                    'png'  => 'png',
+                    'jpeg' => 'jpg',
+                    'jpg'  => 'jpg',
+                    'webp' => 'webp',
                 ];
 
                 if (! isset($allowedMimes[$mimeSub])) {
                     return response()->json([
-                        'message' => 'The logo field must be a file of type: jpeg, png, jpg, svg, webp.',
+                        'message' => 'The logo field must be a file of type: jpeg, png, jpg, webp.',
                         'errors'  => [
-                            'logo' => ['The logo field must be a file of type: jpeg, png, jpg, svg, webp.'],
+                            'logo' => ['The logo field must be a file of type: jpeg, png, jpg, webp.'],
                         ],
                     ], 422);
                 }
@@ -241,30 +271,18 @@ class TenantSettingController extends Controller
             $detectedMime = $finfo->buffer($binaryData);
 
             $validMimeMap = [
-                'image/png'     => 'png',
-                'image/jpeg'    => 'jpg',
-                'image/webp'    => 'webp',
-                'image/svg+xml' => 'svg',
+                'image/png'  => 'png',
+                'image/jpeg' => 'jpg',
+                'image/webp' => 'webp',
             ];
 
-            // Bảo vệ an toàn SVG và kiểm tra định dạng
-            if ($extension === 'svg' || str_contains($binaryData, '<svg')) {
-                if (str_contains($binaryData, '<?php') || str_contains($binaryData, '<script')) {
-                    return response()->json([
-                        'message' => 'Tệp ảnh chứa mã độc hại nguy hiểm.',
-                        'errors'  => [
-                            'logo' => ['Tệp ảnh chứa mã độc hại nguy hiểm.'],
-                        ],
-                    ], 422);
-                }
-                $extension = 'svg';
-            } elseif (isset($validMimeMap[$detectedMime])) {
+            if (isset($validMimeMap[$detectedMime])) {
                 $extension = $validMimeMap[$detectedMime];
             } else {
                 return response()->json([
-                    'message' => 'The logo field must be a file of type: jpeg, png, jpg, svg, webp.',
+                    'message' => 'The logo field must be a file of type: jpeg, png, jpg, webp.',
                     'errors'  => [
-                        'logo' => ['The logo field must be a file of type: jpeg, png, jpg, svg, webp.'],
+                        'logo' => ['The logo field must be a file of type: jpeg, png, jpg, webp.'],
                     ],
                 ], 422);
             }
@@ -297,7 +315,7 @@ class TenantSettingController extends Controller
 
         // 3. Nếu không có file và cũng không có base64, thực hiện validate chuẩn để trả về lỗi 422
         $request->validate([
-            'logo'  => 'required|file|mimes:jpeg,png,jpg,svg,webp,svg+xml|max:5120',
+            'logo'  => 'required|file|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         return $this->failure('Vui lòng chọn file ảnh logo hợp lệ.', 422);

@@ -306,27 +306,26 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $this->assertStringNotContainsString('tr', $data['monthly_uncollected_amount_formatted']);
         $this->assertEquals(3, $data['monthly_uncollected_orders_count']);
 
-        // Đồng bộ trong data.summary
-        $this->assertEquals(3800000.0, (float) $summary['monthly_total_revenue']);
-        $this->assertEquals('3.800.000 ₫', $summary['monthly_total_revenue_formatted']);
-        $this->assertEquals(2450000.0, (float) $summary['monthly_collected_amount']);
-        $this->assertEquals(1, $summary['monthly_completed_orders_count']);
-        $this->assertEquals(1350000.0, (float) $summary['monthly_uncollected_amount']);
-        $this->assertEquals(2300000.0, (float) $summary['selected_date_total_revenue']);
-        $this->assertEquals(1450000.0, (float) $summary['selected_date_collected_amount']);
-        $this->assertEquals(1, $summary['selected_date_completed_orders_count']);
-        $this->assertEquals(850000.0, (float) $summary['selected_date_uncollected_amount']);
+        // Wave 3: bỏ data.summary trùng lặp và chuyển mảng breakdown sang /api/v1/kpi/orders-breakdown
+        $this->assertArrayNotHasKey('summary', $data);
+        $this->assertArrayNotHasKey('monthly_orders_breakdown', $data);
+        $this->assertArrayNotHasKey('selected_date_orders_breakdown', $data);
 
         // =====================================================================
-        // KIỂM TRA DANH SÁCH KHÁCH HÀNG & ĐƠN HÀNG (BREAKDOWN CHO DRILL-DOWN MODAL)
+        // KIỂM TRA DANH SÁCH KHÁCH HÀNG & ĐƠN HÀNG (BREAKDOWN TẠI /kpi/orders-breakdown)
         // =====================================================================
-        $this->assertIsArray($data['monthly_orders_breakdown']);
-        $this->assertCount(4, $data['monthly_orders_breakdown']);
+        $monthlyBreakdownRes = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date={$targetDateStr}&period=month&per_page=all");
+        $monthlyBreakdownRes->assertOk();
+        $this->assertCount(4, $monthlyBreakdownRes->json('data.data'));
 
-        $this->assertIsArray($data['selected_date_orders_breakdown']);
-        $this->assertCount(3, $data['selected_date_orders_breakdown']);
+        $dayBreakdownRes = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date={$targetDateStr}&period=day&per_page=all");
+        $dayBreakdownRes->assertOk();
+        $dayBreakdownItems = $dayBreakdownRes->json('data.data');
+        $this->assertCount(3, $dayBreakdownItems);
 
-        $dayBreakdownByCode = collect($data['selected_date_orders_breakdown'])->keyBy('order_code');
+        $dayBreakdownByCode = collect($dayBreakdownItems)->keyBy('order_code');
 
         // Kiểm tra chi tiết đơn thu đủ (PC26-DAY-FULL)
         $fullItem = $dayBreakdownByCode->get('PC26-DAY-FULL');
@@ -436,7 +435,10 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $this->assertEquals(350000.0, (float) $data['selected_date_uncollected_amount']);
         $this->assertEquals(1750000.0, (float) $data['selected_date_total_revenue']);
 
-        $breakdownByCode = collect($data['selected_date_orders_breakdown'])->keyBy('order_code');
+        $breakdownRes = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date={$targetDateStr}&period=day&per_page=all");
+        $breakdownRes->assertOk();
+        $breakdownByCode = collect($breakdownRes->json('data.data'))->keyBy('order_code');
 
         $seededItem = $breakdownByCode->get('PC26-SEED-COMP');
         $this->assertNotNull($seededItem);
@@ -608,7 +610,10 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $resOct14->assertStatus(200);
         $dataOct14 = $resOct14->json('data');
 
-        $oct14Codes = collect($dataOct14['selected_date_orders_breakdown'])->pluck('order_code')->all();
+        $resOct14Breakdown = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date=2026-10-14&period=day&per_page=all");
+        $resOct14Breakdown->assertOk();
+        $oct14Codes = collect($resOct14Breakdown->json('data.data'))->pluck('order_code')->all();
 
         // Đơn tiếp nhận ngày 14/10 (PCQUAN1014102623, PCQUAN1014102699, PCQUAN1014102601) PHẢI có mặt
         $this->assertContains('PCQUAN1014102623', $oct14Codes);
@@ -633,7 +638,10 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         // Trong THÁNG 10/2026:
         // - Cả 5 đơn chờ nhận (kể cả đơn 0đ bảo hành) đều phải nằm trong monthly_uncollected_orders_count
         //   và khớp 100% với ready_for_pickup_count (5 đơn) & waiting_pickup_orders (5 đơn)
-        $monthlyCodes = collect($dataOct14['monthly_orders_breakdown'])->pluck('order_code')->all();
+        $resOct14MonthBreakdown = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date=2026-10-14&period=month&per_page=all");
+        $resOct14MonthBreakdown->assertOk();
+        $monthlyCodes = collect($resOct14MonthBreakdown->json('data.data'))->pluck('order_code')->all();
         $this->assertContains('PCQUAN1013102608', $monthlyCodes);
         $this->assertContains('FX26-43210', $monthlyCodes);
         $this->assertContains('PCQUAN1013102630', $monthlyCodes);
@@ -658,7 +666,10 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $resOct13->assertStatus(200);
         $dataOct13 = $resOct13->json('data');
 
-        $oct13Codes = collect($dataOct13['selected_date_orders_breakdown'])->pluck('order_code')->all();
+        $resOct13Breakdown = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date=2026-10-13&period=day&per_page=all");
+        $resOct13Breakdown->assertOk();
+        $oct13Codes = collect($resOct13Breakdown->json('data.data'))->pluck('order_code')->all();
         $this->assertContains('PCQUAN1013102608', $oct13Codes);
         $this->assertContains('PCQUAN1013102630', $oct13Codes);
         $this->assertNotContains('FX26-43210', $oct13Codes);
@@ -672,7 +683,10 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $resOct10->assertStatus(200);
         $dataOct10 = $resOct10->json('data');
 
-        $oct10Codes = collect($dataOct10['selected_date_orders_breakdown'])->pluck('order_code')->all();
+        $resOct10Breakdown = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date=2026-10-10&period=day&per_page=all");
+        $resOct10Breakdown->assertOk();
+        $oct10Codes = collect($resOct10Breakdown->json('data.data'))->pluck('order_code')->all();
         $this->assertContains('FX26-43210', $oct10Codes);
         $this->assertEquals(1, $dataOct10['selected_date_uncollected_orders_count']);
         $this->assertEquals(600000.0, (float) $dataOct10['selected_date_uncollected_amount']);
@@ -790,7 +804,7 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $kpiData = $kpiRes->json('data');
 
         $this->assertEquals(6, $kpiData['active_orders']);
-        $this->assertEquals(6, $kpiData['summary']['active_orders']);
+        $this->assertArrayNotHasKey('summary', $kpiData);
         $this->assertEquals(6, $kpiData['operational_summary']['active_orders']);
         $this->assertEquals(4, $kpiData['reconciliation']['in_workshop_count']);
         $this->assertEquals(2, $kpiData['reconciliation']['ready_for_pickup_count']);
@@ -1005,7 +1019,7 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $this->assertEquals(17, $kpiData['reconciliation']['in_workshop_count']);
         $this->assertEquals(14, $kpiData['reconciliation']['ready_for_pickup_count']);
         $this->assertEquals(31, $kpiData['active_orders']);
-        $this->assertEquals(31, $kpiData['summary']['active_orders']);
+        $this->assertArrayNotHasKey('summary', $kpiData);
         $this->assertEquals(31, $kpiData['operational_summary']['active_orders']);
         $this->assertEquals(12, $kpiData['operational_summary']['overdue_orders']);
         $this->assertEquals(14, $kpiData['operational_summary']['waiting_pickup_orders']);
@@ -1178,10 +1192,13 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $this->assertEquals('2026-10-22', $singleData['selected_date']);
         $this->assertEquals('2026-10-22', $singleData['from_date']);
         $this->assertEquals('2026-10-22', $singleData['to_date']);
-        $this->assertEquals('2026-10-22', $singleData['summary']['from_date']);
-        $this->assertEquals('2026-10-22', $singleData['summary']['to_date']);
+        $this->assertArrayNotHasKey('summary', $singleData);
 
-        $singleCodes = collect($singleData['selected_date_orders_breakdown'])->pluck('order_code')->all();
+        $singleBreakdownRes = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&date=2026-10-22&period=day&per_page=all");
+        $singleBreakdownRes->assertOk();
+        $singleBreakdownItems = $singleBreakdownRes->json('data.data');
+        $singleCodes = collect($singleBreakdownItems)->pluck('order_code')->all();
         $this->assertCount(6, $singleCodes);
         $this->assertContains('PC26-OCT22-RCV', $singleCodes);
         $this->assertContains('PC26-OCT22-REP', $singleCodes);
@@ -1206,7 +1223,7 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $this->assertEquals(6, $singleData['selected_date_finished_orders_count']);
 
         // Kiểm tra trường created_at và model_code trong từng phần tử breakdown
-        $firstBreakdown = $singleData['selected_date_orders_breakdown'][0];
+        $firstBreakdown = $singleBreakdownItems[0];
         $this->assertArrayHasKey('created_at', $firstBreakdown);
         $this->assertNotEmpty($firstBreakdown['created_at']);
         $this->assertArrayHasKey('model_code', $firstBreakdown);
@@ -1229,7 +1246,10 @@ class AdminDashboardFourRevenueCardsTest extends TestCase
         $this->assertEquals('2026-10-22', $rangeData['to_date']);
         $this->assertEquals('2026-10-22', $rangeData['selected_date']);
 
-        $this->assertCount(8, $rangeData['selected_date_orders_breakdown']);
+        $rangeBreakdownRes = $this->actingAs($this->adminUser, 'sanctum')
+            ->getJson("/api/v1/kpi/orders-breakdown?branch_id={$this->branch->id}&period=day&from_date=2026-10-22&to_date=2026-10-20&per_page=all");
+        $rangeBreakdownRes->assertOk();
+        $this->assertCount(8, $rangeBreakdownRes->json('data.data'));
         $this->assertEquals(4300000.0, (float) $rangeData['selected_date_total_revenue']);
         $this->assertEquals(2000000.0, (float) $rangeData['selected_date_collected_amount']);
         $this->assertEquals(2300000.0, (float) $rangeData['selected_date_uncollected_amount']);

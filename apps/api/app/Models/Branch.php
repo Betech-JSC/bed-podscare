@@ -34,6 +34,22 @@ class Branch extends Model
                 $branch->phone = '';
             }
         });
+
+        static::saved(function (Branch $branch) {
+            \App\Support\CatalogCache::bump('branches');
+            \App\Services\DashboardCacheService::invalidate(
+                $branch->tenant_id !== null ? (int) $branch->tenant_id : null,
+                ['kpi', 'saas', 'platform']
+            );
+        });
+
+        static::deleted(function (Branch $branch) {
+            \App\Support\CatalogCache::bump('branches');
+            \App\Services\DashboardCacheService::invalidate(
+                $branch->tenant_id !== null ? (int) $branch->tenant_id : null,
+                ['kpi', 'saas', 'platform']
+            );
+        });
     }
 
     public function users(): HasMany

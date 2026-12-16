@@ -99,7 +99,7 @@ class PartnerController extends Controller
             ], 'Lấy danh sách đối tác thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $partners = $query->paginate($perPage);
 
         return $this->success($partners, 'Lấy danh sách đối tác thành công.');

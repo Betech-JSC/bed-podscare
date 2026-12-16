@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { partnerService, type PartnerItem } from '@podscare/api-client';
 import { Button, StatusTag, FilterBar, EmptyState, Modal, useToast, StatCard, PaginationBar } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
+import { useDebounce } from '../hooks/useDebounce';
 
 interface FormattedPartner {
   id: number | string;
@@ -23,6 +24,7 @@ export default function PartnersPage() {
   const [partners, setPartners] = useState<FormattedPartner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [typeFilter, setTypeFilter] = useState('all');
   const [page, setPage] = useState<number>(1);
   const [perPage, setPerPage] = useState<number | 'all'>(15);
@@ -62,7 +64,7 @@ export default function PartnersPage() {
     setIsLoading(true);
     try {
       const res = await partnerService.getPartners({
-        q: search.trim() || undefined,
+        q: debouncedSearch.trim() || undefined,
         service_type: typeFilter !== 'all' ? typeFilter : undefined,
         page: perPage === 'all' ? 1 : page,
         per_page: perPage,
@@ -103,7 +105,7 @@ export default function PartnersPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [search, typeFilter, page, perPage]);
+  }, [debouncedSearch, typeFilter, page, perPage]);
 
   useEffect(() => {
     loadPartners();
@@ -241,7 +243,7 @@ export default function PartnersPage() {
         </div>
 
         {/* Main Content Card */}
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-xs">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-4 sm:p-5 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex-1 min-w-[240px]">
               <FilterBar
@@ -302,7 +304,7 @@ export default function PartnersPage() {
                 {filtered.map((p) => (
                   <div
                     key={p.id}
-                    className="bg-white border border-[#e5ece8] rounded-[10px] p-4 flex flex-col justify-between hover:border-[#b4d6c4] hover:shadow-xs transition-all"
+                    className="bg-white border border-[#e5ece8] rounded-[10px] p-4 flex flex-col justify-between hover:border-[#b4d6c4] hover:shadow-card transition-all"
                   >
                     <div>
                       <div className="flex justify-between items-start mb-2">

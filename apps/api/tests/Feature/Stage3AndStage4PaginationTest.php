@@ -798,14 +798,18 @@ class Stage3AndStage4PaginationTest extends TestCase
             ->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.data.0.id', $vipCustomer->id);
 
-        // 2. Kiểm chứng GET /api/v1/customers/{id} (show): không còn bị cắt ở 50 đơn, trả đủ 55 đơn
+        // 2. Kiểm chứng GET /api/v1/customers/{id} (show): Wave 1 giới hạn 15 đơn gần nhất + metadata phân trang
         $resShow = $this->actingAs($this->adminTenantA, 'sanctum')
             ->getJson("/api/v1/customers/{$vipCustomer->id}");
 
         $resShow->assertStatus(200)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.id', $vipCustomer->id);
-        $this->assertCount(55, $resShow->json('data.repair_orders'));
+            ->assertJsonPath('data.id', $vipCustomer->id)
+            ->assertJsonPath('data.repair_orders_total', 55)
+            ->assertJsonPath('data.repair_orders_per_page', 15)
+            ->assertJsonPath('data.repair_orders_has_more', true)
+            ->assertJsonPath('data.repair_orders_next_url', "/api/v1/customers/{$vipCustomer->id}/orders?page=2&per_page=15");
+        $this->assertCount(15, $resShow->json('data.repair_orders'));
 
         // 3. Kiểm chứng GET /api/v1/customers/{id}/orders và /history:
         // hỗ trợ page, per_page, per_page=all / all=true, và tìm kiếm q

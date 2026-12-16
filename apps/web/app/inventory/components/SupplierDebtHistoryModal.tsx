@@ -88,7 +88,7 @@ export const SupplierDebtHistoryModal: React.FC<SupplierDebtHistoryModalProps> =
       isOpen={isOpen}
       onClose={onClose}
       title={`Sổ công nợ: ${supplier.name}`}
-      eyebrow="SUPPLIER ACCOUNTS PAYABLE LEDGER"
+      eyebrow="SỔ CÔNG NỢ NHÀ CUNG CẤP"
       maxWidth="lg"
     >
       <div className="space-y-4">
@@ -114,9 +114,9 @@ export const SupplierDebtHistoryModal: React.FC<SupplierDebtHistoryModalProps> =
             Chưa có phát sinh biến động công nợ nào với nhà cung cấp này.
           </div>
         ) : (
-          <div className="max-h-[400px] overflow-y-auto rounded-[8px] border border-[#e2e8e5]">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#f4f7f5] text-[#516158] uppercase font-semibold sticky top-0 z-10 border-b border-[#e2e8e5]">
+          <div className="max-h-[400px] overflow-auto rounded-[8px] border border-[#e2e8e5]">
+            <table className="w-full text-left text-xs min-w-[560px]">
+              <thead className="bg-[#f4f7f5] text-[#516158] uppercase font-semibold sticky top-0 z-10 border-b border-[#e2e8e5] whitespace-nowrap">
                 <tr>
                   <th className="py-2.5 px-3">Thời gian</th>
                   <th className="py-2.5 px-3">Mã GD</th>
@@ -129,13 +129,13 @@ export const SupplierDebtHistoryModal: React.FC<SupplierDebtHistoryModalProps> =
               <tbody className="divide-y divide-[#eef2f0]">
                 {debtTransactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-[#fafbfa]">
-                    <td className="py-2.5 px-3 text-[#6e7f77]">
+                    <td className="py-2.5 px-3 text-[#6e7f77] whitespace-nowrap tabular-nums">
                       {tx.created_at ? new Date(tx.created_at).toLocaleString('vi-VN') : ''}
                     </td>
-                    <td className="py-2.5 px-3 font-mono font-medium text-[#176b58]">
+                    <td className="py-2.5 px-3 font-mono font-medium text-[#176b58] whitespace-nowrap">
                       {tx.transaction_code}
                     </td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-2.5 px-3 whitespace-nowrap">
                       {tx.transaction_type === 'purchase_debt' ? (
                         <span className="text-[#bc5b52] font-semibold bg-[#fbefed] px-2 py-0.5 rounded border border-[#f5c7c2]">
                           + Ghi nợ nhập kho
@@ -146,10 +146,10 @@ export const SupplierDebtHistoryModal: React.FC<SupplierDebtHistoryModalProps> =
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-bold font-mono">
+                    <td className="py-2.5 px-3 text-right font-bold font-mono whitespace-nowrap tabular-nums">
                       {formatMoney(tx.amount)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-[#1c302b] font-mono">
+                    <td className="py-2.5 px-3 text-right font-semibold text-[#1c302b] font-mono whitespace-nowrap tabular-nums">
                       {formatMoney(tx.debt_after)}
                     </td>
                     <td className="py-2.5 px-3 text-[#6e7f77] max-w-[150px] truncate">

@@ -109,9 +109,8 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
     if (!isOpen) return;
 
     setLoadingTechnicians(true);
-    // Legacy signature ref: .getUsers({ role: 'technician', is_active: true, per_page: 50 })
     userService
-      .getUsers({ role: 'technician', is_active: true, per_page: 'all', all: true })
+      .getOptions({ role: 'technician', is_active: true, limit: 200 })
       .then((res: any) => {
         if (!active) return;
         const list = Array.isArray(res?.data?.data)
@@ -131,7 +130,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
       });
 
     inventoryService
-      .getParts({ per_page: 50 })
+      .getPartsOptions({ limit: 200 })
       .then((res: any) => {
         if (!active) return;
         const raw = res?.data?.data || res?.data || res;
@@ -696,7 +695,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
           {(order.order_type === 'warranty' || order.orderType === 'warranty') && (
             <span
               data-testid="tech-modal-warranty-badge"
-              className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-xs"
+              className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#d9383a] text-white shadow-card"
             >
               BẢO HÀNH
             </span>
@@ -756,7 +755,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
                 size="md"
                 disabled={isSubmitting}
                 onClick={handleGrab}
-                className="bg-[#176b51] hover:bg-[#125848] text-white font-bold shadow-xs flex items-center gap-1.5"
+                className="bg-[#176b51] hover:bg-[#125848] text-white font-bold shadow-card flex items-center gap-1.5"
               >
                 <Icon name="wrench" size={14} />
                 <span>Nhận máy vào bàn sửa</span>
@@ -769,7 +768,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
                 size="md"
                 disabled={isSubmitting}
                 onClick={handleCompleteRepair}
-                className="bg-[#176b51] hover:bg-[#125848] text-white font-bold text-sm shadow-xs px-5 flex items-center gap-1.5"
+                className="bg-[#176b51] hover:bg-[#125848] text-white font-bold text-sm shadow-card px-5 flex items-center gap-1.5"
               >
                 <Icon name="check" size={16} />
                 <span>{isSubmitting ? 'Đang xử lý...' : 'HOÀN THÀNH SỬA CHỮA'}</span>
@@ -862,7 +861,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
           {cskhLinkedPartsWithSource.length > 0 && (
             <div
               data-testid="tech-linked-parts-from-cskh"
-              className="p-4 bg-[#eef8f3] rounded-[10px] border-2 border-[#176b51] space-y-2.5 shadow-xs"
+              className="p-4 bg-[#eef8f3] rounded-[10px] border-2 border-[#176b51] space-y-2.5 shadow-card"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#cbe4d7]">
                 <div className="flex items-center gap-2">
@@ -1069,7 +1068,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
           {isActive && (
             <div
               data-testid="tech-add-issue-parts-section"
-              className="p-4 bg-[#f4faf7] rounded-[10px] border-2 border-[#176b51]/80 space-y-3.5 shadow-xs"
+              className="p-4 bg-[#f4faf7] rounded-[10px] border-2 border-[#176b51]/80 space-y-3.5 shadow-card"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#cde4d8]">
                 <div className="flex items-center gap-2">
@@ -1125,9 +1124,10 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
                 </label>
                 <Input
                   data-testid="tech-issue-filter-input"
+                  icon={<Icon name="search" size={14} />}
                   value={techIssueFilter}
                   onChange={(e) => setTechIssueFilter(e.target.value)}
-                  placeholder="🔍 Lọc nhanh lỗi phát sinh hoặc linh kiện (VD: pin, màng loa, IC sạc, kính cảm ứng...)"
+                  placeholder="Lọc nhanh lỗi phát sinh hoặc linh kiện (VD: pin, màng loa, IC sạc, kính cảm ứng...)"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {catalogIssuesForTech.map((chip) => {
@@ -1141,20 +1141,21 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
                         onClick={() => handleSelectTechIssueChip(chip)}
                         className={`text-xs px-2.5 py-1.5 rounded-[12px] border transition-all text-left flex items-center gap-1.5 cursor-pointer ${
                           isSelected
-                            ? 'bg-[#176b51] text-white border-[#176b51] font-bold shadow-2xs'
+                            ? 'bg-[#176b51] text-white border-[#176b51] font-bold shadow-sm'
                             : 'bg-white border-[#cde4d8] text-[#1c302b] hover:bg-[#e9f4ef] hover:border-[#176b51]'
                         }`}
                       >
                         <span>+ {chip.issue_name}</span>
                         {firstPart && (
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono ${
                               isSelected
                                 ? 'bg-white/20 text-white'
                                 : 'bg-[#e9f4ef] text-[#176b51]'
                             }`}
                           >
-                            🔧 {firstPart.part_name} ×{firstPart.quantity}
+                            <Icon name="wrench" size={11} />
+                            <span>{firstPart.part_name} ×{firstPart.quantity}</span>
                           </span>
                         )}
                       </button>
@@ -1272,7 +1273,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
           {/* KHU VỰC CHUYÊN DỤNG: YÊU CẦU & GHI CHÚ LINH KIỆN                          */}
           {/* ========================================================================= */}
           {isActive && (
-            <div className="p-4 bg-[#fbfdfc] rounded-[10px] border border-[#dce8e1] space-y-3.5 shadow-xs">
+            <div className="p-4 bg-[#fbfdfc] rounded-[10px] border border-[#dce8e1] space-y-3.5 shadow-card">
               <div className="flex items-center justify-between pb-2 border-b border-[#e8f1ec]">
                 <h5 className="text-xs font-bold text-[#176b51] uppercase tracking-[0.8px] m-0 flex items-center gap-1.5">
                   YÊU CẦU & GHI CHÚ LINH KIỆN
@@ -1340,7 +1341,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
           {isActive && (
             <div
               data-testid="tech-special-parts-section"
-              className={`p-4 rounded-[10px] space-y-3 shadow-xs border ${
+              className={`p-4 rounded-[10px] space-y-3 shadow-card border ${
                 (order.special_parts_status === 'pending' || order.specialPartsStatus === 'pending')
                   ? 'bg-red-50/60 border-red-300 ring-1 ring-red-400/20'
                   : 'bg-[#fdfaf5] border-[#f5ebdb]'
@@ -1372,7 +1373,7 @@ export const TechOrderDetailModal: React.FC<TechOrderDetailModalProps> = ({
                 {(order.special_parts_status === 'pending' || order.specialPartsStatus === 'pending') ? (
                   <span
                     data-testid="special-parts-status-pending"
-                    className="text-[11px] font-bold text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-300 flex items-center gap-1 shadow-2xs"
+                    className="text-[11px] font-bold text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-300 flex items-center gap-1 shadow-sm"
                   >
                     <Icon name="bell" size={12} className="text-red-600" />
                     Đang chờ Quầy mua ngoài

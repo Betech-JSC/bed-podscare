@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { auditService, type AuditLogItem } from '@podscare/api-client';
 import { Button, FilterBar, EmptyState, useToast, Icon, PaginationBar } from '@podscare/ui';
 import { AppShell } from '../components/AppShell';
+import { useDebounce } from '../hooks/useDebounce';
 
 interface FormattedEvent {
   id: number | string;
@@ -20,6 +21,7 @@ export default function TimelinePage() {
   const [events, setEvents] = useState<FormattedEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [page, setPage] = useState<number>(1);
   const [perPage, setPerPage] = useState<number | 'all'>(15);
   const [meta, setMeta] = useState({
@@ -58,7 +60,7 @@ export default function TimelinePage() {
     setIsLoading(true);
     try {
       const res = await auditService.getAuditLogs({
-        q: search.trim() || undefined,
+        q: debouncedSearch.trim() || undefined,
         page: perPage === 'all' ? 1 : page,
         per_page: perPage,
         all: perPage === 'all' ? true : undefined,
@@ -106,7 +108,7 @@ export default function TimelinePage() {
     } finally {
       setIsLoading(false);
     }
-  }, [search, page, perPage]);
+  }, [debouncedSearch, page, perPage]);
 
   useEffect(() => {
     loadAuditLogs();
@@ -149,7 +151,7 @@ export default function TimelinePage() {
           </Button>
         </div>
 
-        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-5 sm:p-6 shadow-xs max-w-[900px]">
+        <div className="bg-white rounded-[10px] border border-[#e5ece8] p-5 sm:p-6 shadow-card max-w-[900px]">
           <div className="mb-5">
             <FilterBar
               searchValue={search}
@@ -201,7 +203,7 @@ export default function TimelinePage() {
                   return (
                     <div key={ev.id} className="flex gap-4 relative z-10">
                       <div
-                        className={`w-[34px] h-[34px] rounded-full border-2 font-bold grid place-items-center text-xs flex-none shadow-xs ${badgeColor}`}
+                        className={`w-[34px] h-[34px] rounded-full border-2 font-bold grid place-items-center text-xs flex-none shadow-card ${badgeColor}`}
                       >
                         {ev.type === 'success' ? (
                           <Icon name="check" size={14} />

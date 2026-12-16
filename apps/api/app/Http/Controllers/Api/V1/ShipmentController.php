@@ -26,7 +26,13 @@ class ShipmentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = Shipment::with(['repairOrder.customer', 'partner', 'proofs', 'createdByUser:id,name']);
+        $query = Shipment::with([
+            'repairOrder:id,order_code,customer_id,device_model_id,branch_id,status,serial_number,shipping_address,total_price',
+            'repairOrder.customer:id,name,phone',
+            'partner:id,code,name,phone,service_type',
+            'proofs:id,shipment_id,photo_url,caption,created_at',
+            'createdByUser:id,name',
+        ]);
 
         if ($user && ! in_array($user->role, ['admin', 'super_admin'], true) && $user->branch_id) {
             $query->whereHas('repairOrder', function ($q) use ($user) {
@@ -97,7 +103,7 @@ class ShipmentController extends Controller
             ], 'Lấy danh sách giao nhận thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $shipments = $query->latest('id')->paginate($perPage);
 
         return $this->success($shipments, 'Lấy danh sách giao nhận thành công.');
@@ -172,7 +178,7 @@ class ShipmentController extends Controller
             'proof'     => 'nullable|file|mimes:jpeg,png,jpg,webp|max:10240',
             'photo'     => 'nullable|file|mimes:jpeg,png,jpg,webp|max:10240',
             'file'      => 'nullable|file|mimes:jpeg,png,jpg,webp|max:10240',
-            'photo_url' => 'nullable|string',
+            'photo_url' => ['nullable', 'string', 'max:2048', 'regex:#^(https?://|/storage/)#i'],
             'caption'   => 'nullable|string|max:255',
         ]);
 
@@ -215,8 +221,9 @@ class ShipmentController extends Controller
         }
 
         $validated = $request->validate([
-            'status' => 'required|in:pending,in_transit,delivered,failed',
-            'notes'  => 'nullable|string',
+            'status'          => 'required|in:pending,in_transit,delivered,failed',
+            'notes'           => 'nullable|string',
+            'proof_photo_url' => ['nullable', 'string', 'max:2048', 'regex:#^(https?://|/storage/)#i'],
         ]);
 
         $newStatus = $validated['status'];

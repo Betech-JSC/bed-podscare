@@ -63,11 +63,11 @@ test('Technician Order Handover and Reassignment Test Suite', async (t) => {
   });
 
   await t.test('2. HandoverTechModal: Giao diện bàn giao KTV & hoàn trả hàng đợi chung', () => {
-    // Tải danh sách KTV chi nhánh qua userService
+    // Tải danh sách KTV chi nhánh qua userService.getOptions (Wave 1)
     assert.ok(
-      handoverContent.includes('userService.getUsers({ role: \'technician\'') ||
-      handoverContent.includes('userService') && handoverContent.includes('getUsers'),
-      'Modal phải nạp danh sách KTV cùng chi nhánh qua userService.getUsers'
+      handoverContent.includes("userService\n      .getOptions({ role: 'technician'") ||
+      (handoverContent.includes('userService') && handoverContent.includes('getOptions')),
+      'Modal phải nạp danh sách KTV cùng chi nhánh qua userService.getOptions'
     );
 
     // Tự động lọc bỏ chính KTV đang đăng nhập

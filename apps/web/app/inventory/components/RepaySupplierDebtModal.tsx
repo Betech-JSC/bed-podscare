@@ -96,21 +96,21 @@ export const RepaySupplierDebtModal: React.FC<RepaySupplierDebtModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`Chi trả nợ: ${supplier.name}`}
-      eyebrow="ACCOUNTS PAYABLE DISBURSEMENT"
+      eyebrow="THANH TOÁN CÔNG NỢ NCC"
       maxWidth="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="p-3.5 rounded-[10px] bg-[#fbfcfb] border border-[#e2e8e5] flex items-center justify-between">
+        <div className="p-3.5 rounded-[10px] bg-[#fbfcfb] border border-[#e2e8e5] flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="text-xs text-[#6e7f77] block font-medium">Số nợ hiện tại:</span>
-            <span className="text-lg font-bold text-[#bc5b52]">
+            <span className="text-lg font-bold text-[#bc5b52] tabular-nums whitespace-nowrap">
               {formatMoney(supplier.debt_balance)}
             </span>
           </div>
           {drawerBalance?.has_active_shift && (
             <div className="text-right">
               <span className="text-xs text-[#6e7f77] block font-medium">Két ca trực hiện tại:</span>
-              <span className="text-sm font-bold text-[#176b58]">
+              <span className="text-sm font-bold text-[#176b58] tabular-nums whitespace-nowrap">
                 {formatMoney(drawerBalance.current_cash_balance)}
               </span>
             </div>
@@ -137,7 +137,7 @@ export const RepaySupplierDebtModal: React.FC<RepaySupplierDebtModalProps> = ({
           <label className="block text-xs font-bold text-[#516158] uppercase mb-1">
             Phương thức chi trả <span className="text-[#bc5b52]">*</span>
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => setRepayMethod('cash')}

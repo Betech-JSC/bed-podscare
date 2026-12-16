@@ -240,7 +240,7 @@ export function renderA4ReceiptHTML(
           <span style="font-weight: 600; text-transform: none;">Thời hạn bảo hành: <b>${warrantyMonths} tháng</b> (Đến ngày ${formattedExpiryDate})</span>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 6.5pt;">
-          <div>• <b>Điều kiện bảo hành:</b> Máy còn nguyên tem bảo hành của PodsCare, không có dấu hiệu tẩy xóa, rách rời.</div>
+          <div>• <b>Điều kiện bảo hành:</b> Máy còn nguyên tem bảo hành của FIXO, không có dấu hiệu tẩy xóa, rách rời.</div>
           <div>• <b>Phạm vi áp dụng:</b> Bảo hành đúng hạng mục linh kiện và chức năng đã sửa chữa/thay thế được ghi trên phiếu.</div>
           <div>• <b>Từ chối bảo hành:</b> Lỗi do rơi vỡ, cấn móp, biến dạng vật lý, hoặc chất lỏng/nước xâm nhập.</div>
           <div>• <b>Tra cứu điện tử:</b> Tra cứu tiến độ và bảo hành điện tử realtime qua Số điện thoại hoặc quét mã QR.</div>
@@ -723,7 +723,7 @@ export function renderCombinedA4ReceiptHTML(
           <span style="font-weight: 600; text-transform: none;">Bảo hành điện tử tiêu chuẩn 90 ngày (nguyên tem)</span>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 6.5pt;">
-          <div>• <b>Điều kiện bảo hành:</b> Máy còn nguyên tem bảo hành của PodsCare, không có dấu hiệu tẩy xóa, rách rời.</div>
+          <div>• <b>Điều kiện bảo hành:</b> Máy còn nguyên tem bảo hành của FIXO, không có dấu hiệu tẩy xóa, rách rời.</div>
           <div>• <b>Phạm vi áp dụng:</b> Bảo hành đúng hạng mục linh kiện và chức năng đã sửa chữa/thay thế được ghi trên phiếu.</div>
           <div>• <b>Từ chối bảo hành:</b> Lỗi do rơi vỡ, cấn móp, biến dạng vật lý, hoặc chất lỏng/nước xâm nhập.</div>
           <div>• <b>Tra cứu điện tử:</b> Tra cứu tiến độ và bảo hành điện tử realtime qua Số điện thoại hoặc quét mã QR.</div>

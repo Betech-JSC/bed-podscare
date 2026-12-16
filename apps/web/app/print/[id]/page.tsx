@@ -20,7 +20,7 @@ export default function PrintReceiptPage() {
   const params = useParams();
   const router = useRouter();
   const id = params?.id as string;
-  const { orders, currentUser, tenantBranding } = usePodsCare();
+  const { currentUser, tenantBranding } = usePodsCare();
 
   const [format, setFormatState] = useState<PrintFormat>('k80');
   const { printReceipt, isPrinting } = useSilentPrint();
@@ -134,40 +134,7 @@ export default function PrintReceiptPage() {
     queryKey: ['repair-print', id],
     queryFn: async () => {
       if (!id) return null;
-      // Do not use existing from global state if missing checks or createdBy
-      const existing = orders.find((o) => o.id === id);
-      if (
-        existing &&
-        Array.isArray(existing.checks) &&
-        existing.checks.length > 0 &&
-        existing.createdBy
-      ) {
-        if (existing.batchOrders && existing.batchOrders.length > 1) {
-          return {
-            ...existing,
-            tenant: existing.tenant || tenantBranding || currentUser?.tenant || undefined,
-          };
-        }
-        if (existing.intake_batch_code) {
-          const siblings = orders.filter(
-            (item) => item.intake_batch_code === existing.intake_batch_code
-          );
-          if (siblings.length > 1) {
-            return {
-              ...existing,
-              batchOrders: siblings,
-              tenant: existing.tenant || tenantBranding || currentUser?.tenant || undefined,
-            };
-          }
-        } else {
-          return {
-            ...existing,
-            tenant: existing.tenant || tenantBranding || currentUser?.tenant || undefined,
-          };
-        }
-      }
-
-      // Otherwise fetch dynamically from API with dual-lookup (integer ID or order_code)
+      // Fetch trực tiếp chi tiết đơn đầy đủ từ GET /api/v1/orders/{id} (không phụ thuộc list toàn cục)
       const res = await repairService.getRepairById(id);
       const o = res?.data || res;
       if (!o) return null;
@@ -237,7 +204,7 @@ export default function PrintReceiptPage() {
             onClick={() => handleSelectFormat('k80')}
             className={`px-3 py-1.5 rounded-[6px] text-xs font-bold transition-all ${
               format === 'k80'
-                ? 'bg-white text-[#176b58] shadow-xs'
+                ? 'bg-white text-[#176b58] shadow-card'
                 : 'text-[#62746b] hover:text-[#1c302b]'
             }`}
           >
@@ -248,7 +215,7 @@ export default function PrintReceiptPage() {
             onClick={() => handleSelectFormat('a4')}
             className={`px-3 py-1.5 rounded-[6px] text-xs font-bold transition-all ${
               format === 'a4'
-                ? 'bg-white text-[#176b58] shadow-xs'
+                ? 'bg-white text-[#176b58] shadow-card'
                 : 'text-[#62746b] hover:text-[#1c302b]'
             }`}
           >

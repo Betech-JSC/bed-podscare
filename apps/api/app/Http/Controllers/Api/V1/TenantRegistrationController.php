@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Events\OrderOperationalEvent;
 use App\Http\Controllers\Controller;
+use App\Jobs\SendDiscordTenantRegistrationJob;
 use App\Mail\TenantWelcomeMail;
 use App\Models\Branch;
 use App\Models\Notification;
@@ -340,14 +341,40 @@ class TenantRegistrationController extends Controller
             }
         }
 
-        app(\App\Services\DiscordNotificationService::class)->sendTenantRegistrationNotification(
-            $createdTenant ?? $result['tenant'],
-            $createdOwner ?? $result['user']
-        );
+        try {
+            $discordTenantPayload = $createdTenant instanceof Tenant
+                ? [
+                    'name'       => (string) $createdTenant->name,
+                    'plan'       => (string) ($createdTenant->plan ?? 'pro'),
+                    'created_at' => $createdTenant->created_at?->toIso8601String() ?? now()->toIso8601String(),
+                ]
+                : [
+                    'name'       => (string) ($result['tenant']['name'] ?? ''),
+                    'plan'       => (string) ($result['tenant']['plan'] ?? 'pro'),
+                    'created_at' => $result['tenant']['created_at'] ?? now()->toIso8601String(),
+                ];
+
+            $discordOwnerPayload = $createdOwner instanceof User
+                ? [
+                    'phone' => (string) $createdOwner->phone,
+                    'email' => (string) $createdOwner->email,
+                ]
+                : [
+                    'phone' => (string) ($result['user']['phone'] ?? ''),
+                    'email' => (string) ($result['user']['email'] ?? ''),
+                ];
+
+            SendDiscordTenantRegistrationJob::dispatch($discordTenantPayload, $discordOwnerPayload);
+        } catch (\Throwable $e) {
+            Log::warning('Failed to dispatch Discord tenant registration notification job.', [
+                'tenant_code' => $createdTenant?->code ?? ($result['tenant']['code'] ?? null),
+                'error'       => $e->getMessage(),
+            ]);
+        }
 
         if ($createdTenant instanceof Tenant && $createdOwner instanceof User) {
             try {
-                Mail::to($createdOwner->email)->send(new TenantWelcomeMail($createdTenant, $createdOwner));
+                Mail::to($createdOwner->email)->queue(new TenantWelcomeMail($createdTenant, $createdOwner));
             } catch (\Throwable $e) {
                 Log::warning('Failed to send tenant registration welcome email.', [
                     'tenant_code' => $createdTenant->code,

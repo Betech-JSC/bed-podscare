@@ -13,6 +13,7 @@ use App\Models\QcInspection;
 use App\Models\RepairOrder;
 use App\Models\User;
 use App\Models\Warranty;
+use App\Services\DashboardCacheService;
 use App\Services\OrderCodeService;
 use App\Services\OrderWorkflowService;
 use App\Support\PhoneHelper;
@@ -72,20 +73,95 @@ class OrderController extends Controller
     }
 
     /**
+     * Đếm số lượng đơn theo trạng thái cho sidebar badge (1 câu GROUP BY, tôn trọng TenantScope/branch/role).
+     */
+    public function sidebarCounts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $query = RepairOrder::query();
+
+        if ($user && ! in_array($user->role, ['admin', 'super_admin'], true)) {
+            $query->where('branch_id', $user->branch_id);
+        } elseif ($branchId = $request->input('branch_id')) {
+            if ($branchId !== 'all') {
+                $query->where('branch_id', $branchId);
+            }
+        }
+
+        $rows = $query
+            ->selectRaw("
+                status,
+                COUNT(*) as cnt,
+                SUM(CASE WHEN special_parts_status = 'pending' AND status NOT IN ('completed', 'cancelled', 'rejected') THEN 1 ELSE 0 END) as special_parts_pending
+            ")
+            ->groupBy('status')
+            ->get();
+
+        $byStatus = [];
+        $total = 0;
+        $open = 0;
+        $inWorkshop = 0;
+        $waitingPickup = 0;
+        $waitingQc = 0;
+        $waitingApproval = 0;
+        $waitingParts = 0;
+        $inRepair = 0;
+        $completed = 0;
+        $specialPartsPending = 0;
+
+        foreach ($rows as $row) {
+            $st = (string) $row->status;
+            $cnt = (int) $row->cnt;
+            $byStatus[$st] = $cnt;
+            $total += $cnt;
+            $specialPartsPending += (int) ($row->special_parts_pending ?? 0);
+
+            if (! in_array($st, ['completed', 'cancelled', 'rejected'], true)) {
+                $open += $cnt;
+                if (! in_array($st, ['ready_for_return', 'waiting_pickup'], true)) {
+                    $inWorkshop += $cnt;
+                }
+            }
+
+            if (in_array($st, ['ready_for_return', 'waiting_pickup'], true)) {
+                $waitingPickup += $cnt;
+            } elseif (in_array($st, ['waiting_qc', 'qc_pending', 'qc_inspecting'], true)) {
+                $waitingQc += $cnt;
+            } elseif (in_array($st, ['waiting_approval', 'quote_pending'], true)) {
+                $waitingApproval += $cnt;
+            } elseif ($st === 'waiting_parts') {
+                $waitingParts += $cnt;
+            } elseif (in_array($st, ['in_repair', 'assigned', 'waiting_tech'], true)) {
+                $inRepair += $cnt;
+            } elseif ($st === 'completed') {
+                $completed += $cnt;
+            }
+        }
+
+        return $this->success([
+            'total'                 => $total,
+            'open'                  => $open,
+            'repairs_count'         => $open,
+            'in_workshop'           => $inWorkshop,
+            'waiting_pickup'        => $waitingPickup,
+            'waiting_qc'            => $waitingQc,
+            'qc_count'              => $waitingQc,
+            'waiting_approval'      => $waitingApproval,
+            'waiting_parts'         => $waitingParts,
+            'in_repair'             => $inRepair,
+            'completed'             => $completed,
+            'special_parts_pending' => $specialPartsPending,
+            'by_status'             => $byStatus,
+        ], 'Lấy số lượng đơn theo trạng thái thành công.');
+    }
+
+    /**
      * Danh sách đơn sửa chữa với bộ lọc.
      */
     public function index(Request $request): JsonResponse
     {
-        $query = RepairOrder::with(array_merge([
-            'customer:id,tenant_id,name,phone,email,address,customer_type',
-            'deviceModel:id,tenant_id,name,category,model_code,manufacturer,image_url',
-            'branch:id,tenant_id,name,code,address,phone',
-            'technician:id,tenant_id,branch_id,name,phone,role,avatar_url',
-            'qcInspector:id,name,role',
-            'createdByUser:id,name,role',
-            'tenant:id,name,code,logo_url,hotline,receipt_footer_note',
-            'payments:id,repair_order_id,amount,status,payment_method,paid_at,transaction_ref',
-        ], $this->batchOrderListRelations()));
+        $includeFull = $request->input('include') === 'full';
+        $query = RepairOrder::query();
 
         $status = $request->input('status');
         $statusesInput = $request->input('statuses');
@@ -433,44 +509,101 @@ class OrderController extends Controller
             }
         }
 
-        $baseStats = (clone $baseSummaryQuery)->withOnly([])->reorder()->selectRaw("
-            COUNT(*) as all_count,
-            SUM(CASE WHEN status NOT IN ('completed', 'cancelled', 'rejected') THEN 1 ELSE 0 END) as open_count,
-            SUM(CASE WHEN status NOT IN ('completed', 'cancelled', 'rejected', 'ready_for_return', 'waiting_pickup') THEN 1 ELSE 0 END) as in_workshop_count,
-            SUM(CASE WHEN status IN ('ready_for_return', 'waiting_pickup') THEN 1 ELSE 0 END) as waiting_pickup_count,
-            SUM(CASE WHEN status IN ('waiting_qc', 'qc_pending', 'qc_inspecting') THEN 1 ELSE 0 END) as waiting_qc_count,
-            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_count,
-            SUM(CASE WHEN technician_id IS NULL THEN 1 ELSE 0 END) as unassigned_count
-        ")->first();
+        $page = max(1, (int) $request->input('page', 1));
+        $isAllMode = $request->boolean('all') || $request->input('per_page') === 'all';
+        $includeSummary = $isAllMode || $page === 1 || $request->boolean('include_summary');
 
-        $typeStats = (clone $typeSummaryQuery)->withOnly([])->reorder()->selectRaw("
-            COUNT(*) as total_count,
-            SUM(CASE WHEN order_type = 'in_store' OR order_type IS NULL THEN 1 ELSE 0 END) as in_store_count,
-            SUM(CASE WHEN order_type = 'cod' THEN 1 ELSE 0 END) as cod_count,
-            SUM(CASE WHEN order_type = 'warranty' THEN 1 ELSE 0 END) as warranty_count,
-            SUM(CASE WHEN special_parts_status = 'pending' THEN 1 ELSE 0 END) as special_parts_count
-        ")->first();
+        $summary = null;
+        if ($includeSummary) {
+            $baseStatsQuery = (clone $baseSummaryQuery)->withOnly([])->reorder();
+            $baseStatsQuery->getQuery()->columns = [];
+            $baseStats = $baseStatsQuery->selectRaw("
+                COUNT(*) as all_count,
+                SUM(CASE WHEN status NOT IN ('completed', 'cancelled', 'rejected') THEN 1 ELSE 0 END) as open_count,
+                SUM(CASE WHEN status NOT IN ('completed', 'cancelled', 'rejected', 'ready_for_return', 'waiting_pickup') THEN 1 ELSE 0 END) as in_workshop_count,
+                SUM(CASE WHEN status IN ('ready_for_return', 'waiting_pickup') THEN 1 ELSE 0 END) as waiting_pickup_count,
+                SUM(CASE WHEN status IN ('waiting_qc', 'qc_pending', 'qc_inspecting') THEN 1 ELSE 0 END) as waiting_qc_count,
+                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_count,
+                SUM(CASE WHEN technician_id IS NULL THEN 1 ELSE 0 END) as unassigned_count
+            ")->first();
 
-        $summary = [
-            'total'                => (int) ($typeStats->total_count ?? 0),
-            'in_store_count'       => (int) ($typeStats->in_store_count ?? 0),
-            'cod_count'            => (int) ($typeStats->cod_count ?? 0),
-            'warranty_count'       => (int) ($typeStats->warranty_count ?? 0),
-            'special_parts_count'  => (int) ($typeStats->special_parts_count ?? 0),
-            'unassigned_count'     => (int) ($baseStats->unassigned_count ?? 0),
-            'all_count'            => (int) ($baseStats->all_count ?? 0),
-            'open_count'           => (int) ($baseStats->open_count ?? 0),
-            'in_workshop_count'    => (int) ($baseStats->in_workshop_count ?? 0),
-            'waiting_pickup_count' => (int) ($baseStats->waiting_pickup_count ?? 0),
-            'waiting_qc_count'     => (int) ($baseStats->waiting_qc_count ?? 0),
-            'completed_count'      => (int) ($baseStats->completed_count ?? 0),
-        ];
+            $typeStatsQuery = (clone $typeSummaryQuery)->withOnly([])->reorder();
+            $typeStatsQuery->getQuery()->columns = [];
+            $typeStats = $typeStatsQuery->selectRaw("
+                COUNT(*) as total_count,
+                SUM(CASE WHEN order_type = 'in_store' OR order_type IS NULL THEN 1 ELSE 0 END) as in_store_count,
+                SUM(CASE WHEN order_type = 'cod' THEN 1 ELSE 0 END) as cod_count,
+                SUM(CASE WHEN order_type = 'warranty' THEN 1 ELSE 0 END) as warranty_count,
+                SUM(CASE WHEN special_parts_status = 'pending' THEN 1 ELSE 0 END) as special_parts_count
+            ")->first();
 
-        if ($request->boolean('all') || $request->input('per_page') === 'all') {
+            $summary = [
+                'total'                => (int) ($typeStats->total_count ?? 0),
+                'in_store_count'       => (int) ($typeStats->in_store_count ?? 0),
+                'cod_count'            => (int) ($typeStats->cod_count ?? 0),
+                'warranty_count'       => (int) ($typeStats->warranty_count ?? 0),
+                'special_parts_count'  => (int) ($typeStats->special_parts_count ?? 0),
+                'unassigned_count'     => (int) ($baseStats->unassigned_count ?? 0),
+                'all_count'            => (int) ($baseStats->all_count ?? 0),
+                'open_count'           => (int) ($baseStats->open_count ?? 0),
+                'in_workshop_count'    => (int) ($baseStats->in_workshop_count ?? 0),
+                'waiting_pickup_count' => (int) ($baseStats->waiting_pickup_count ?? 0),
+                'waiting_qc_count'     => (int) ($baseStats->waiting_qc_count ?? 0),
+                'completed_count'      => (int) ($baseStats->completed_count ?? 0),
+            ];
+        }
+
+        if ($includeFull) {
+            $query->with(array_merge([
+                'customer:id,tenant_id,name,phone,email,address,customer_type',
+                'deviceModel:id,tenant_id,name,category,model_code,manufacturer,image_url',
+                'branch:id,tenant_id,name,code,address,phone',
+                'technician:id,tenant_id,branch_id,name,phone,role,avatar_url',
+                'qcInspector:id,name,role',
+                'createdByUser:id,name,role',
+                'tenant:id,name,code,logo_url,hotline,receipt_footer_note',
+                'payments:id,repair_order_id,amount,status,payment_method,paid_at,transaction_ref',
+            ], $this->batchOrderListRelations()));
+        } else {
+            $query->select([
+                'id',
+                'order_code',
+                'intake_batch_code',
+                'branch_id',
+                'customer_id',
+                'device_model_id',
+                'serial_number',
+                'issue_description',
+                'accessories',
+                'status',
+                'order_type',
+                'total_price',
+                'initial_price',
+                'technician_id',
+                'created_by_user_id',
+                'parts_needed',
+                'special_parts_needed',
+                'special_parts_status',
+                'special_parts_requested_at',
+                'paused_at',
+                'handed_over_at',
+                'created_at',
+                'updated_at',
+            ])->with([
+                'customer:id,name,phone',
+                'deviceModel:id,name,category,model_code',
+                'branch:id,name,code',
+                'technician:id,name',
+                'createdByUser:id,name,role',
+                'payments:id,repair_order_id,amount,status,payment_method',
+            ])->withCount('batchOrders as batch_orders_count');
+        }
+
+        if ($isAllMode) {
             $items = $query->latest('id')->limit(1000)->get();
             $total = $items->count();
 
-            return $this->success([
+            $payload = [
                 'current_page'   => 1,
                 'data'           => $items,
                 'first_page_url' => $request->fullUrlWithQuery(['page' => 1]),
@@ -483,14 +616,20 @@ class OrderController extends Controller
                 'prev_page_url'  => null,
                 'to'             => $total > 0 ? $total : null,
                 'total'          => $total,
-                'summary'        => $summary,
-            ], 'Lấy danh sách đơn sửa chữa thành công.');
+            ];
+            if ($summary !== null) {
+                $payload['summary'] = $summary;
+            }
+
+            return $this->success($payload, 'Lấy danh sách đơn sửa chữa thành công.');
         }
 
-        $perPage = max(1, min(500, (int) $request->input('per_page', 15)));
+        $perPage = max(1, min(100, (int) $request->input('per_page', 15)));
         $orders = $query->latest('id')->paginate($perPage);
         $paginated = $orders->toArray();
-        $paginated['summary'] = $summary;
+        if ($summary !== null) {
+            $paginated['summary'] = $summary;
+        }
 
         return $this->success($paginated, 'Lấy danh sách đơn sửa chữa thành công.');
     }
@@ -597,9 +736,7 @@ class OrderController extends Controller
 
         return DB::transaction(function () use ($request, $validated, $creatorId, $tenant) {
             if ($tenant) {
-                $quotaService = app(\App\Services\QuotaService::class);
-                $quotaService->checkSubscriptionActive($tenant);
-                $quotaService->checkOrderQuota($tenant);
+                app(\App\Services\QuotaService::class)->checkOrderQuota($tenant);
             }
 
             // 1. Tìm hoặc tạo khách hàng
@@ -951,6 +1088,11 @@ class OrderController extends Controller
             ]);
 
             $firstOrder = $lockedOrders->first();
+            $cacheTenantId = $firstOrder?->tenant_id ?? $user->tenant_id;
+            DashboardCacheService::invalidate(
+                $cacheTenantId ? (int) $cacheTenantId : null,
+                ['kpi', 'shift', 'saas', 'platform']
+            );
             $orderCodes = $lockedOrders->pluck('order_code')->filter()->values()->all();
             $orderCodesText = implode(', ', $orderCodes);
 
@@ -2049,7 +2191,7 @@ class OrderController extends Controller
         $validated = $request->validate([
             'file'      => 'nullable|file|mimes:jpeg,png,jpg,webp|max:10240',
             'photo'     => 'nullable|file|mimes:jpeg,png,jpg,webp|max:10240',
-            'photo_url' => 'nullable|string',
+            'photo_url' => ['nullable', 'string', 'max:2048', 'regex:#^(https?://|/storage/)#i'],
             'caption'   => 'nullable|string|max:255',
         ]);
 

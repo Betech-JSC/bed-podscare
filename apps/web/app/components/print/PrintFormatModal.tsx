@@ -194,15 +194,17 @@ export const PrintButtonDropdown: React.FC<PrintButtonDropdownProps> = ({
     }
   };
 
+  const heightClass = size === 'sm' ? '!h-8' : size === 'lg' ? '!h-11' : '!h-9';
+
   return (
-    <div className={`relative inline-flex items-center ${className}`} ref={dropdownRef}>
+    <div className={`relative inline-flex items-center ${heightClass} ${className}`} ref={dropdownRef}>
       {/* Nút in theo khổ mặc định */}
       <Button
         variant={variant}
         size={size}
         disabled={isPrinting}
         onClick={handlePrintDefault}
-        className="rounded-r-none border-r-0 flex items-center gap-1.5"
+        className={`${heightClass} rounded-r-none border-r-0 inline-flex items-center gap-1.5 whitespace-nowrap leading-none`}
       >
         <Icon name="printer" size={14} />
         <span>
@@ -211,9 +213,9 @@ export const PrintButtonDropdown: React.FC<PrintButtonDropdownProps> = ({
             : hasBatch && effectiveBatchOrders
             ? `In phiếu gộp (${effectiveBatchOrders.length} máy)`
             : buttonText}
-        </span>
-        <span className="text-[10px] uppercase font-mono px-1 py-0.2 bg-black/10 rounded ml-1 font-bold">
-          {currentFormat}
+        </span>{' '}
+        <span className="text-[10px] uppercase font-mono px-1.5 py-[2px] bg-[#e9f4ef] text-[#176b51] border border-[#cde4d8] rounded font-bold leading-none">
+          {currentFormat.toUpperCase()}
         </span>
       </Button>
 
@@ -222,7 +224,7 @@ export const PrintButtonDropdown: React.FC<PrintButtonDropdownProps> = ({
         type="button"
         disabled={isPrinting}
         onClick={() => setDropdownOpen((prev) => !prev)}
-        className={`px-1.5 h-full min-h-[36px] flex items-center justify-center border rounded-r-[8px] transition-colors ${
+        className={`px-1.5 ${heightClass} flex items-center justify-center border rounded-r-[8px] transition-colors cursor-pointer ${
           variant === 'primary'
             ? 'bg-[#176b58] text-white hover:bg-[#125848] border-[#176b58] border-l-white/20'
             : variant === 'outline'
@@ -245,8 +247,8 @@ export const PrintButtonDropdown: React.FC<PrintButtonDropdownProps> = ({
       {/* Menu dropdown */}
       {dropdownOpen && (
         <div
-          className={`absolute right-0 ${
-            direction === 'up' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          className={`absolute ${
+            direction === 'up' ? 'left-0 bottom-full mb-1.5' : 'right-0 top-full mt-1.5'
           } w-64 bg-white rounded-[10px] shadow-lg border border-[#e2e9e5] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100`}
         >
           <div className="text-[10px] font-bold text-[#83958c] uppercase px-2 py-1 tracking-wider">
